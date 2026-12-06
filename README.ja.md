@@ -8,7 +8,7 @@ iPad / iPhone 向けの、写真を外に出さない軽量な写真ギャラリ
 **ローカルファースト、サーバー不要。** 中身はただのファイルなので、自分用に置き直すこともできます（リポジトリをフォークして GitHub Pages を有効にするだけ）。
 HTML / CSS / JavaScript のみ（フレームワーク・外部ライブラリ・ビルド不要）。
 
-公開 URL: https://tamalaketaker.github.io/nightframe/
+公開 URL: https://nightframe-gallery.pages.dev/
 
 見た目は「白い額縁が並ぶ夜の展示室」。部屋は黒く、色を持つのは写真だけです。
 一覧の写真は四隅に金具の付いた二重線の額縁に入り、画面全体も細い唐草の額縁で囲みます。
