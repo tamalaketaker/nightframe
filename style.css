@@ -772,7 +772,7 @@ body.selecting .cell.sel::after { background-image: var(--chk-on); }
 @media (max-height: 500px) and (orientation: landscape) {
   .slide { padding: calc(var(--st) + 8px + var(--fm)) calc(var(--sr) + 150px + var(--fm)) calc(var(--sb) + 8px + var(--fm)) calc(var(--sl) + 150px + var(--fm)); }
   #vbar { padding: calc(var(--st) + 8px) calc(var(--sr) + 8px) 0 calc(var(--sl) + 8px); }
-  #vtitle { left: calc(var(--sl) + 14px); top: calc(var(--st) + 60px); transform: none; max-width: 130px; text-align: left; white-space: normal; }
+  #vtitle { left: calc(var(--sl) + 14px); top: calc(var(--st) + 60px); transform: none; max-width: 130px; text-align: left; white-space: normal; word-break: keep-all; }
   #vdate { font-size: 13px; }
   #vfoot { left: auto; right: calc(var(--sr) + 8px); width: 142px; padding: 0 0 calc(var(--sb) + 10px); }
   #vtags { column-gap: 8px; }
