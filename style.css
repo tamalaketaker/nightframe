@@ -766,3 +766,19 @@ body.selecting .cell.sel::after { background-image: var(--chk-on); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; animation: none !important; }
 }
+
+/* iPhone の横向き: 高さが足りないので、上の日付・ボタンと下のタグ・枚数を写真の左右の余白へ移し、写真を縦いっぱいに使う。
+   左の列: 閉じる・日付 / 右の列: 情報・削除（上）とタグ・枚数（下） */
+@media (max-height: 500px) and (orientation: landscape) {
+  .slide { padding: calc(var(--st) + 8px + var(--fm)) calc(var(--sr) + 150px + var(--fm)) calc(var(--sb) + 8px + var(--fm)) calc(var(--sl) + 150px + var(--fm)); }
+  #vbar { padding: calc(var(--st) + 8px) calc(var(--sr) + 8px) 0 calc(var(--sl) + 8px); }
+  #vtitle { left: calc(var(--sl) + 14px); top: calc(var(--st) + 60px); transform: none; max-width: 130px; text-align: left; white-space: normal; word-break: keep-all; }
+  #vdate { font-size: 13px; }
+  #vfoot { left: auto; right: calc(var(--sr) + 8px); width: 142px; padding: 0 0 calc(var(--sb) + 10px); }
+  #vtags { column-gap: 8px; }
+  #vtags::before, #vtags::after { display: none; } /* 列が狭いので左右の唐草は省く */
+  .vtag.add { padding: 0 10px; }
+  #vtagMenu { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; max-height: calc(100% - var(--st) - var(--sb) - 24px); }
+  #info { top: calc(var(--st) + 8px); right: calc(var(--sr) + 100px); max-height: calc(100% - var(--st) - var(--sb) - 16px); }
+  #viewer.info-open #vfoot { visibility: hidden; }
+}
