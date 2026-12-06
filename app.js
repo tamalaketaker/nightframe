@@ -1045,7 +1045,28 @@
     img.addEventListener('load', () => frameSlide(sl));
     img.addEventListener('error', () => sl.classList.remove('framed'));
   }
-  addEventListener('resize', () => { if (!viewer.hidden) frameAll(); });
+  // 回転したとき: iOS Safari は resize がレイアウトの確定より先に届くことがあり、途中の大きさで額縁を描いて崩れた。
+  // 写真の大きさが実際に変わったら（ResizeObserver）描き直し、念のため少し後にもう一度描き直す。
+  let vpW = innerWidth, vpH = innerHeight, refT1 = 0, refT2 = 0;
+  const reframe = () => { if (!viewer.hidden) frameAll(); };
+  function onViewport() {
+    if (viewer.hidden) return;
+    if (innerWidth !== vpW || innerHeight !== vpH) {
+      vpW = innerWidth; vpH = innerHeight;
+      if (zs !== 1) resetZoom(); // 拡大の位置は前の画面の大きさが基準なので戻す
+    }
+    reframe();
+    requestAnimationFrame(reframe);
+    clearTimeout(refT1); clearTimeout(refT2);
+    refT1 = setTimeout(reframe, 250);
+    refT2 = setTimeout(reframe, 700);
+  }
+  addEventListener('resize', onViewport);
+  addEventListener('orientationchange', onViewport);
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(reframe);
+    for (const sl of slides()) ro.observe(sl.firstElementChild);
+  }
 
   // 画像をデコードしてから表示する（表示中に描き替わってチラつかないように）
   async function showImg(img, id, url) {

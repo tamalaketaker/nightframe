@@ -26,7 +26,7 @@ HTML / CSS / JavaScript のみ（フレームワーク・外部ライブラリ�
 | --- | --- |
 | **推奨** | iPadOS / iOS **16.4 以降**の Safari、またはホーム画面に追加したアプリ |
 | **最低** | iPadOS / iOS **15**（iPad Air 2・iPad mini 4・iPad 第 5 世代・すべての iPad Pro、iPhone 6s 以降） |
-| 確認済み | iPad Pro 13 インチ（M4、縦・横）、iPhone 15 Pro（縦・横）、iPhone SE（幅 320px）の画面サイズを、Safari と同じエンジン（WebKit）で確認 |
+| 確認済み | iPad Pro 13 インチ（M4、縦・横）、iPhone 16 Pro（縦・横）、iPhone SE（幅 320px）の画面サイズを、Safari と同じエンジン（WebKit）で確認 |
 
 - 古い版や、動かないことがある機能:
   - iPadOS / iOS 14 以前: 非対応（CSS の `aspect-ratio` が無いので一覧のレイアウトが崩れるなど）。
