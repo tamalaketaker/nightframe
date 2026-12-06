@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""iPad Pro 13インチ（M4）/ iPhone 15 Pro / iPhone SE の画面サイズ（WebKit）で動作確認する。
+"""iPad Pro 13インチ（M4）/ iPhone 16 Pro / iPhone SE の画面サイズ（WebKit）で動作確認する。
 
 使い方（リポジトリのルートで）:
     python3 .claude/skills/webapp-testing/scripts/with_server.py \
@@ -26,7 +26,7 @@ CUSTOM = {
     'iPad Pro 13 (M4) landscape': {**IPAD_13, 'viewport': {'width': 1376, 'height': 1032}},
     'iPad Pro 13 (M4)': {**IPAD_13, 'viewport': {'width': 1032, 'height': 1376}},
 }
-DEVICES = ['iPad Pro 13 (M4) landscape', 'iPad Pro 13 (M4)', 'iPhone 15 Pro', 'iPhone 15 Pro landscape', 'iPhone SE']
+DEVICES = ['iPad Pro 13 (M4) landscape', 'iPad Pro 13 (M4)', 'iPhone 16 Pro', 'iPhone 16 Pro landscape', 'iPhone SE']
 os.makedirs(OUT, exist_ok=True)
 
 
@@ -488,6 +488,35 @@ def year_month_fold(p):
     return problems
 
 
+def rotation(p, files):
+    """Rotating the device in full screen (portrait <-> landscape, several times) keeps the frame on the photo"""
+    problems = []
+    for name, (w, h) in [('iPad Pro 13 (M4)', (1032, 1376)), ('iPhone 16 Pro', (402, 874))]:
+        ctx, page = new_ctx(p, name)
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.goto(URL); page.wait_for_load_state('networkidle')
+        page.set_input_files('#fileInput', files)
+        page.wait_for_function("document.querySelectorAll('#grid .cell img[src]').length >= 2", timeout=60000)
+        page.locator('#grid .cell').first.click(); page.wait_for_timeout(800)
+        # the frame (--pw/--ph/--fx/--fy) must match where the photo is actually drawn
+        off = """(() => { const sl = document.querySelector('#track > :nth-child(2)'), im = sl.firstElementChild;
+          const s = Math.min(im.clientWidth / im.naturalWidth, im.clientHeight / im.naturalHeight);
+          const g = (k) => parseFloat(sl.style.getPropertyValue(k));
+          return Math.max(Math.abs(g('--pw') - im.naturalWidth * s), Math.abs(g('--ph') - im.naturalHeight * s),
+            Math.abs(g('--fx') - (im.offsetLeft + im.clientWidth / 2)), Math.abs(g('--fy') - (im.offsetTop + im.clientHeight / 2))); })()"""
+        for i, (vw, vh) in enumerate([(h, w), (w, h), (h, w), (w, h)]):
+            page.set_viewport_size({'width': vw, 'height': vh})
+            page.wait_for_timeout(700)
+            d = page.evaluate(off)
+            if d > 2: problems.append(f'{name}: frame is {d:.0f}px off the photo after rotating to {vw}x{vh}')
+            if i == 0: page.screenshot(path=f'{OUT}/{name.replace(" ", "_")}-rotate-landscape.png')
+        page.screenshot(path=f'{OUT}/{name.replace(" ", "_")}-rotate-portrait.png')
+        if errors: problems.append(f'{name}: console errors: ' + ' / '.join(errors))
+        ctx.close()
+    return problems
+
+
 def main():
     files = sample_images()
     failed = False
@@ -499,6 +528,10 @@ def main():
             failed |= bool(probs)
         probs = year_month_fold(p)
         print(('NG ' if probs else 'OK ') + '年・月の折り畳み')
+        for x in probs: print('   - ' + x)
+        failed |= bool(probs)
+        probs = rotation(p, files)
+        print(('NG ' if probs else 'OK ') + '全画面で回転')
         for x in probs: print('   - ' + x)
         failed |= bool(probs)
         probs = backup_roundtrip(p, files)

@@ -8,7 +8,7 @@ To use the same gallery on your iPad and iPhone, save a backup to iCloud Drive a
 **Local-first, no server needed.** It's just static files, so you can also host your own copy — fork the repository and turn on GitHub Pages.
 Plain HTML / CSS / JavaScript only — no framework, no external libraries, no build step.
 
-Live: https://tamalaketaker.github.io/nightframe/
+Live: https://nightframe-gallery.pages.dev/
 
 The look is a night-time gallery hung with white frames: a black room, and color only in your photos.
 Each photo sits in a double-line frame with small corner fittings, the whole screen is framed in a thin
@@ -26,7 +26,7 @@ All ornaments are drawn as inline SVG — no image files, no web fonts.
 | --- | --- |
 | **Recommended** | iPadOS / iOS **16.4 or later**, in Safari or added to the Home Screen |
 | **Minimum** | iPadOS / iOS **15** (iPad Air 2, iPad mini 4, iPad 5th gen, every iPad Pro, iPhone 6s and later) |
-| Checked on | Screen sizes of iPad Pro 13-inch (M4, portrait / landscape), iPhone 15 Pro (portrait / landscape) and iPhone SE (320px wide) in WebKit, the engine behind Safari |
+| Checked on | Screen sizes of iPad Pro 13-inch (M4, portrait / landscape), iPhone 16 Pro (portrait / landscape) and iPhone SE (320px wide) in WebKit, the engine behind Safari |
 
 - Older versions or features that may not work:
   - iPadOS / iOS 14 and earlier: not supported (the grid layout breaks without CSS `aspect-ratio`, among other issues).

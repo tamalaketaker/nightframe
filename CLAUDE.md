@@ -2,8 +2,9 @@
 
 **NightFrame** — iPad / iPhone 向けの軽量な写真ギャラリー Web アプリ（PWA）。
 名前は短い場所（ホーム画面・ヘッダー）では `NightFrame`、余裕のある場所（タブ・README）では `NightFrame — Photo Gallery`。リポジトリ名と URL は `nightframe`（`gallery` から改名した）。内部の名前（IndexedDB `gallery`、`manifest.json` の `app: 'Gallery'`、拡張子 `.gallerybackup`、`sw.js` の `gallery-vNN`）は互換のため変えない。
-写真の保存先はサイト（`tamalaketaker.github.io`）単位なので、URL のパスが変わっても Safari で保存した写真は残る。ただしホーム画面に追加したアプリは開く URL ごとに別の保存場所になり、GitHub Pages は改名後に古い URL を転送しないので、URL を変えるときはバックアップで移すよう案内する。
-GitHub Pages で公開: https://tamalaketaker.github.io/nightframe/
+写真の保存先はサイト（オリジン）単位。サイトが変わると別の保存場所になり、ホーム画面に追加したアプリは開く URL ごとに別の保存場所になる。URL を変えるときはバックアップで移すよう案内する。
+公開: **Cloudflare Pages** https://nightframe-gallery.pages.dev/ （`main` にマージすると自動で再公開。`dev` に push すると確認用のプレビュー URL もできる）。
+旧: GitHub Pages https://tamalaketaker.github.io/nightframe/ （移行が済むまで残す。止めるのは Settings → Pages）。
 
 このファイルは、このリポジトリで作業するときに必ず守る方針をまとめたもの。
 迷ったら「軽さ」と「写真を外に出さない」を最優先にする。
@@ -84,7 +85,7 @@ GitHub Pages で公開: https://tamalaketaker.github.io/nightframe/
 - グラデーション、影、ぼかし、色付きのアクセントは使わない。
 - 一覧の写真は白い線の額縁に入れる。チェックボックスなども四角で揃える。額縁は二重線（`border` と、余白の中ほどに内側の `outline`）で、四隅に L 字の金具と小さな葉（`--of-cell-*`、`.cell::before`）。チェック（選択モードとタグのメニューで共通）も二重線の四角で、四隅から小さな葉が外へ伸びる。チェックマークは筆の払いのように太く降りて細く伸び上がり、先と途中から葉が出る（`--chk-off` / `--chk-on` / `--chk-some`、`.claude/scripts/checkbox.py` で作る）。何十枚も並ぶので全画面より軽く。`.cell` は `content-visibility: auto` で外にはみ出せないので、飾りは枠の内側に描く。
 - 一覧の画面全体も大きな額縁に入れる（`body::before` で帯の下を黒く塞ぎ、`body::after` に全画面と同じ `--of-frame` と四隅の唐草を細め（`--wf`、iPad 30px / iPhone 18px）に描く。辺の中央の飾りは省く）。帯の分だけ `--pad` とヘッダーの上の余白を広げている。装飾の重さは「中間」がユーザーの希望。
-- 全画面表示の写真は、唐草（アカンサス風の渦巻きと炎形の葉）の装飾フレーム（白黒）に入れる。内側に太線と細線の二重線（**角は開かずに閉じる**のがユーザーの希望）、四隅と各辺の中央に唐草。そのあいだは、ゆるく波打つ細いツタから小さな葉を交互に出す。参考画像の丸写しにしない。これまでに石積み → ツタと草 → 現在の唐草と変えてきた。絵は `.claude/scripts/ornate_frame.py` が出す CSS 変数（SVG の data URI）を `style.css` の `ornate-frame:start` 〜 `end` の間に貼る（画像ファイルは増やさない）。二重線の縁は `.slide::before` の `border-image`、唐草は `.slide::after` の背景で、帯の中だけに描き写真には重ねない（飾りには黒い縁取りを付けて、後ろの線を隠す）。辺が短いときは辺の中央の飾りを省く（`fr-nw` / `fr-nh`）。全画面の下のタグ（「タグ追加」とタグのメニュー）も額縁に合わせ、二重線の札（`border` の太線＋内側に `outline-offset` の細線。角は閉じる）にして、左右に小さな唐草（`--of-flourish`）を添える。Exif の窓も同じ二重線。飾りは同じ語彙で場所ごとに少しずつ変える（札: 上下の冠 `--of-crest`、タグのメニュー（選択モード・全画面で共通、タグは 2 列）: 内側の四隅の渦 `--of-curl-*`、Exif: 内側の四隅の葉 `--of-spray-*` と、外側の線をまたぐ飾り（上の中央 `--of-info-top`・下の中央 `--of-info-bottom`・四隅の花形 `--of-rosette`。パネルの色の縁取りで線を切る）、メニューの上辺に垂れる葉 `--of-drop`）。Exif の窓は外枠 `#info` に飾りを載せ（`::before` で外へはみ出す）、中身は `#infoBody` がスクロールする（スクロールする要素ではみ出す飾りは切れるため）。写真との間に少し黒い余白をあけ、拡大中は消す。位置と大きさは写真の実際の表示範囲から `frameSlide()` で計算する。疑似要素には `* { box-sizing }` が効かないので `box-sizing: border-box` を書く。
+- 全画面表示の写真は、唐草（アカンサス風の渦巻きと炎形の葉）の装飾フレーム（白黒）に入れる。内側に太線と細線の二重線（**角は開かずに閉じる**のがユーザーの希望）、四隅と各辺の中央に唐草。そのあいだは、ゆるく波打つ細いツタから小さな葉を交互に出す。参考画像の丸写しにしない。これまでに石積み → ツタと草 → 現在の唐草と変えてきた。絵は `.claude/scripts/ornate_frame.py` が出す CSS 変数（SVG の data URI）を `style.css` の `ornate-frame:start` 〜 `end` の間に貼る（画像ファイルは増やさない）。二重線の縁は `.slide::before` の `border-image`、唐草は `.slide::after` の背景で、帯の中だけに描き写真には重ねない（飾りには黒い縁取りを付けて、後ろの線を隠す）。辺が短いときは辺の中央の飾りを省く（`fr-nw` / `fr-nh`）。全画面の下のタグ（「タグ追加」とタグのメニュー）も額縁に合わせ、二重線の札（`border` の太線＋内側に `outline-offset` の細線。角は閉じる）にして、左右に小さな唐草（`--of-flourish`）を添える。Exif の窓も同じ二重線。飾りは同じ語彙で場所ごとに少しずつ変える（札: 上下の冠 `--of-crest`、タグのメニュー（選択モード・全画面で共通、タグは 2 列）: 内側の四隅の渦 `--of-curl-*`、Exif: 内側の四隅の葉 `--of-spray-*` と、外側の線をまたぐ飾り（上の中央 `--of-info-top`・下の中央 `--of-info-bottom`・四隅の花形 `--of-rosette`。パネルの色の縁取りで線を切る）、メニューの上辺に垂れる葉 `--of-drop`）。Exif の窓は外枠 `#info` に飾りを載せ（`::before` で外へはみ出す）、中身は `#infoBody` がスクロールする（スクロールする要素ではみ出す飾りは切れるため）。写真との間に少し黒い余白をあけ、拡大中は消す。位置と大きさは写真の実際の表示範囲から `frameSlide()` で計算する。回転したとき iOS は `resize` がレイアウトの確定より先に届き、途中の大きさで額縁が崩れた。写真の `ResizeObserver` と、`resize` の少し後にも描き直す（`onViewport`）。疑似要素には `* { box-sizing }` が効かないので `box-sizing: border-box` を書く。
 - ロゴ: 額縁にとまり、光るもの（自分のお宝）を飾っているカラス（`index.html` の `#crow`）。
 - 文言は短く、操作した結果がわかる言葉にする（例: ボタン「追加」→ 通知「追加しました」）。
 
@@ -93,14 +94,14 @@ GitHub Pages で公開: https://tamalaketaker.github.io/nightframe/
 - 作業ブランチは `dev`。ここで変更してコミット・push する。`main` には直接 push しない。
 - **コミットメッセージは英語で書く**（GitHub のファイル一覧に表示され、見に来る人は主に英語圏）。過去の日本語のメッセージは履歴を書き換えずにそのままにする。
 - ブランチ名にバージョン番号は付けない。バージョンは公開した時点の `main` に Git のタグ（`v1.0` など）や GitHub の Releases で付ける。
-- 公開は `main` へのプルリクエストをユーザーがマージして行う。マージ後、GitHub Pages が自動で再公開する（Actions の「pages build and deployment」）。
+- 公開は `main` へのプルリクエストをユーザーがマージして行う。マージ後、Cloudflare Pages が自動で再公開する（移行が済むまでは GitHub Pages も Actions の「pages build and deployment」で再公開される）。
   - マージ用ページ: `https://github.com/tamalaketaker/nightframe/compare/main...dev`
 - README のスクリーンショットは `docs/`（JPEG、幅 1600px 程度。Safari の画面の枠やタブは切り落とす）。アプリ本体ではないので Service Worker のキャッシュには入れない。
 - 機能を変えたら `README.md`（英語・GitHub で最初に表示される）と `README.ja.md`（日本語）の両方を更新する。
 
 ## 動作確認
 
-**変更したら、PR（マージ用リンクを渡す）前に必ず iPad Pro 13インチ（M4）と iPhone 15 Pro の画面サイズを WebKit で確認する。** 結果（OK/NG とスクリーンショット）をユーザーに報告してから PR にする。
+**変更したら、PR（マージ用リンクを渡す）前に必ず iPad Pro 13インチ（M4）と iPhone 16 Pro の画面サイズを WebKit で確認する。** 結果（OK/NG とスクリーンショット）をユーザーに報告してから PR にする。
 
 - 確認スクリプト（`.claude/skills/webapp-testing` の Playwright を使用）:
   ```sh
@@ -108,9 +109,9 @@ GitHub Pages で公開: https://tamalaketaker.github.io/nightframe/
       --server "python3 -m http.server 8000 --bind 127.0.0.1" --port 8000 \
       -- python3 .claude/scripts/check.py <スクリーンショットの出力先>
   ```
-  - 端末: iPad Pro 13インチ（M4、1032×1376、横・縦）、`iPhone 15 Pro`（縦・横）、幅の最小確認用に `iPhone SE`（320px）。ブラウザは WebKit（Safari と同じエンジン）。
+  - 端末: iPad Pro 13インチ（M4、1032×1376、横・縦）、`iPhone 16 Pro`（縦・横）、幅の最小確認用に `iPhone SE`（320px）。ブラウザは WebKit（Safari と同じエンジン）。
     ユーザーの iPad は **iPad Pro 13インチ（M4）**。Playwright に定義が無いので `check.py` 内で定義している。
-  - 内容: 写真の追加 → 一覧 → タップで全画面 → 左右スワイプ → 情報パネル → タグ追加 → 閉じる。
+  - 内容: 写真の追加 → 一覧 → タップで全画面 → 左右スワイプ → 情報パネル → タグ追加 → 閉じる。全画面で縦横に回転して額縁が写真に合っているか（Playwright はすぐレイアウトが確定するので、実機の崩れは再現しない）。
     初期表示が英語か確認したあと日本語に切り替えて上の流れを確認し、最後に英語に戻してタグ名以外に日本語が残っていないか確認する（確認用ブラウザの言語は日本語）。
     コンソールエラー、横のはみ出し（`scrollWidth > innerWidth`）、ヘッダーのボタン崩れ・タイトルとの重なりを検出する。
   - 変更した機能がスクリプトで確かめられないときは、スクリプトに確認を足すか、個別に WebKit で確かめる。
