@@ -4,7 +4,7 @@
 名前は短い場所（ホーム画面・ヘッダー）では `NightFrame`、余裕のある場所（タブ・README）では `NightFrame — Photo Gallery`。リポジトリ名と URL は `nightframe`（`gallery` から改名した）。内部の名前（IndexedDB `gallery`、`manifest.json` の `app: 'Gallery'`、拡張子 `.gallerybackup`、`sw.js` の `gallery-vNN`）は互換のため変えない。
 写真の保存先はサイト（オリジン）単位。サイトが変わると別の保存場所になり、ホーム画面に追加したアプリは開く URL ごとに別の保存場所になる。URL を変えるときはバックアップで移すよう案内する。
 公開: **Cloudflare Pages** https://nightframe-gallery.pages.dev/ （`main` にマージすると自動で再公開。`dev` に push すると確認用のプレビュー URL もできる）。
-旧: GitHub Pages https://tamalaketaker.github.io/nightframe/ （移行が済むまで残す。止めるのは Settings → Pages）。
+旧: GitHub Pages https://tamalaketaker.github.io/nightframe/ は 2026-12 に停止済み（写真は新しい URL へ移行済み）。
 
 このファイルは、このリポジトリで作業するときに必ず守る方針をまとめたもの。
 迷ったら「軽さ」と「写真を外に出さない」を最優先にする。
@@ -94,7 +94,7 @@
 - 作業ブランチは `dev`。ここで変更してコミット・push する。`main` には直接 push しない。
 - **コミットメッセージは英語で書く**（GitHub のファイル一覧に表示され、見に来る人は主に英語圏）。過去の日本語のメッセージは履歴を書き換えずにそのままにする。
 - ブランチ名にバージョン番号は付けない。バージョンは公開した時点の `main` に Git のタグ（`v1.0` など）や GitHub の Releases で付ける。
-- 公開は `main` へのプルリクエストをユーザーがマージして行う。マージ後、Cloudflare Pages が自動で再公開する（移行が済むまでは GitHub Pages も Actions の「pages build and deployment」で再公開される）。
+- 公開は `main` へのプルリクエストをユーザーがマージして行う。マージ後、Cloudflare Pages が自動で再公開する。
   - マージ用ページ: `https://github.com/tamalaketaker/nightframe/compare/main...dev`
 - README のスクリーンショットは `docs/`（JPEG、幅 1600px 程度。Safari の画面の枠やタブは切り落とす）。アプリ本体ではないので Service Worker のキャッシュには入れない。
 - 機能を変えたら `README.md`（英語・GitHub で最初に表示される）と `README.ja.md`（日本語）の両方を更新する。
