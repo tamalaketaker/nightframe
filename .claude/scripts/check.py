@@ -2,7 +2,7 @@
 """iPad Pro 13インチ（M4）/ iPhone 16 Pro / iPhone SE の画面サイズ（WebKit）で動作確認する。
 
 使い方（リポジトリのルートで）:
-    python3 .claude/skills/webapp-testing/scripts/with_server.py \
+    python3 .claude/scripts/with_server.py \
         --server "python3 -m http.server 8000 --bind 127.0.0.1" --port 8000 \
         -- python3 .claude/scripts/check.py
 

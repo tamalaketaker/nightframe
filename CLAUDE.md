@@ -78,7 +78,7 @@
 ## デザイン
 
 方針は「白い額縁が並ぶ夜の展示室」。装飾は額縁だけ、色は写真だけが持つ。
-大きく見た目を変えるときは `.claude/skills/frontend-design` を使う。ごちゃごちゃさせず、シンプルに。
+大きく見た目を変えるときは frontend-design スキル（claude.ai のアカウントに入れたプラグイン）を使う。ごちゃごちゃさせず、シンプルに。
 
 - 配色: 背景 `#000000` / 文字・額縁 `#ECEAE4` / 補足 `#8C8A84` / パネル `#1D1D1B` / 削除 `#E5534B`（`style.css` の `:root`）。
 - 書体: システムのゴシック系（`-apple-system`, Hiragino Sans）で統一。明朝やWebフォントは使わない。
@@ -103,9 +103,9 @@
 
 **変更したら、PR（マージ用リンクを渡す）前に必ず iPad Pro 13インチ（M4）と iPhone 16 Pro の画面サイズを WebKit で確認する。** 結果（OK/NG とスクリーンショット）をユーザーに報告してから PR にする。
 
-- 確認スクリプト（`.claude/skills/webapp-testing` の Playwright を使用）:
+- 確認スクリプト（Playwright の Python 版を使用。`with_server.py` は Anthropic の webapp-testing スキルから移したもの、Apache 2.0、ライセンスは `with_server.LICENSE.txt`）:
   ```sh
-  python3 .claude/skills/webapp-testing/scripts/with_server.py \
+  python3 .claude/scripts/with_server.py \
       --server "python3 -m http.server 8000 --bind 127.0.0.1" --port 8000 \
       -- python3 .claude/scripts/check.py <スクリーンショットの出力先>
   ```
