@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# From Anthropic's webapp-testing skill (Apache License 2.0, see with_server.LICENSE.txt).
 """
 Start one or more servers, wait for them to be ready, run a command, then clean up.
 
