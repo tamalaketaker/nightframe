@@ -67,11 +67,23 @@
   </header>
 
   <div id="moreMenu" hidden role="menu" data-i18n-aria="more" aria-label="More">
+    <button id="ledgerBtn" class="menuopt" role="menuitem" data-i18n="ledger">Backup baseline</button>
+    <div class="menusep"></div>
     <button id="exportBtn" class="menuopt" role="menuitem" data-i18n="exportBackup">Export backup</button>
     <button id="exportNewBtn" class="menuopt" role="menuitem" disabled>Export new photos only</button>
     <label class="menuopt" role="menuitem"><span data-i18n="importBackup">Import backup</span><input class="backupInput" type="file" hidden></label>
     <div class="menusep langOpt"></div>
     <button id="langBtn" class="menuopt" role="menuitem" data-i18n="lang" data-i18n-aria="langAria" aria-label="日本語に切り替え">日本語</button>
+  </div>
+
+  <div id="ledgerBox" hidden role="dialog" data-i18n-aria="ledger" aria-label="Backup baseline">
+    <h2 data-i18n="ledger">Backup baseline</h2>
+    <p class="lsub" data-i18n="ledgerSub">Photos in the backups you saved or imported</p>
+    <p id="ledgerSum"></p>
+    <div class="lrow"><span data-i18n="ledgerNew">Not in the baseline</span><b id="ledgerNewN">0</b><button id="ledgerShow" class="tagact" data-i18n="ledgerShow">Show</button></div>
+    <div class="lrow"><span data-i18n="ledgerMissing">Not on this device</span><b id="ledgerMissN">0</b></div>
+    <p class="lsub" data-i18n="ledgerHint"></p>
+    <div class="lacts"><button id="ledgerClose" class="btn" data-i18n="close">Close</button></div>
   </div>
 
   <div id="tagMenu" hidden role="menu" data-i18n-aria="tagMenuAria" aria-label="Tags for selected photos"></div>

@@ -319,6 +319,105 @@ def diff_backup(p, files):
     return problems
 
 
+def ledger_devices(p, files):
+    """Backup baseline across two devices: photos imported from another device's backup count as backed up,
+    so each device's "Export new photos only" holds only its own new photos; the baseline panel shows the counts
+    and "Show" narrows the grid to the photos not in the baseline"""
+    problems = []
+    errors = []
+
+    def export(page, btn, path):
+        if page.is_hidden('#moreMenu'): page.click('#moreBtn')
+        page.click(btn)
+        page.wait_for_selector('#toastActs:not([hidden])', timeout=30000)
+        with page.expect_download() as dl:
+            page.click('#toastOk')
+        dl.value.save_as(path)
+        page.wait_for_timeout(300)
+
+    def new_label(page):
+        page.click('#moreBtn'); page.wait_for_selector('#moreMenu:not([hidden])')
+        label = page.text_content('#exportNewBtn') or ''
+        on = page.is_enabled('#exportNewBtn')
+        page.click('#moreBtn'); page.wait_for_timeout(200)
+        return on, label
+
+    def add(page, fs, n):
+        page.set_input_files('#fileInput', fs)
+        page.wait_for_function(f"document.querySelectorAll('.cell').length >= {n}", timeout=30000)
+        page.wait_for_timeout(800)
+
+    def restore(page, path, wait=3000):
+        page.set_input_files('#moreMenu .backupInput', path); page.wait_for_timeout(wait)
+
+    # iPad: 3 photos, full backup
+    pad, pg = new_ctx(p, 'iPad Pro 13 (M4) landscape')
+    pg.on('pageerror', lambda e: errors.append(str(e)))
+    pg.goto(URL); pg.wait_for_load_state('networkidle')
+    add(pg, files[:3], 3)
+    full = os.path.join(OUT, 'ledger-ipad-full.gallerybackup')
+    export(pg, '#exportBtn', full)
+
+    # iPhone: imports the iPad backup, adds 2 of its own, exports only the new ones
+    phone, ph = new_ctx(p, 'iPhone 16 Pro')
+    ph.on('pageerror', lambda e: errors.append(str(e)))
+    ph.goto(URL); ph.wait_for_load_state('networkidle')
+    ph.set_input_files('#empty .backupInput', full)
+    ph.wait_for_function("document.querySelectorAll('.cell').length >= 3", timeout=30000); ph.wait_for_timeout(1500)
+    on, label = new_label(ph)
+    if on: problems.append(f'iPhone: new-only enabled right after importing the iPad backup: {label!r}')
+    add(ph, files[3:5], 5)
+    on, label = new_label(ph)
+    if not on or '(2)' not in label: problems.append(f'iPhone: new-only should be 2: {label!r}')
+    # panel + filter
+    ph.click('#moreBtn'); ph.click('#ledgerBtn'); ph.wait_for_selector('#ledgerBox:not([hidden])')
+    ph.screenshot(path=f'{OUT}/ledger-0-iphone-panel.png')
+    if (ph.text_content('#ledgerNewN'), ph.text_content('#ledgerMissN')) != ('2', '0'):
+        problems.append(f"iPhone panel counts: {ph.text_content('#ledgerNewN')}, {ph.text_content('#ledgerMissN')}")
+    if ph.evaluate("document.documentElement.scrollWidth > innerWidth"): problems.append('iPhone: panel overflows')
+    ph.click('#ledgerShow'); ph.wait_for_timeout(500)
+    if ph.locator('.cell').count() != 2: problems.append(f"Show: grid has {ph.locator('.cell').count()} photos (expected 2)")
+    if not ph.locator('#tagcloud .tag[data-act="clearNew"]').count(): problems.append('Show: no chip to clear the filter')
+    ph.screenshot(path=f'{OUT}/ledger-1-iphone-filtered.png')
+    new = os.path.join(OUT, 'ledger-iphone-new.gallerybackup')
+    export(ph, '#exportNewBtn', new)
+    ph.wait_for_timeout(500)
+    if ph.locator('.cell').count() != 0: problems.append('after saving, the "not in baseline" view should be empty')
+    ph.click('#tagcloud .tag[data-act="clearNew"]'); ph.wait_for_timeout(500)
+    if ph.locator('.cell').count() < 3: problems.append('clearing the filter did not bring the photos back')
+    with zipfile.ZipFile(new) as z:
+        man = json.loads(z.read('manifest.json'))
+        if len([n for n in z.namelist() if n.startswith('photos/')]) != 2: problems.append('iPhone new-only does not hold 2 photos')
+        if len(man.get('baseline') or []) != 5: problems.append(f"iPhone baseline in manifest: {len(man.get('baseline') or [])} (expected 5)")
+    phone.close()
+
+    # iPad: imports the iPhone diff, then adds 1 photo -> new-only is 1 (not 3)
+    restore(pg, new)
+    on, label = new_label(pg)
+    if on: problems.append(f'iPad: new-only enabled right after importing the iPhone diff: {label!r}')
+    add(pg, files[5:6], 6)
+    on, label = new_label(pg)
+    if not on or '(1)' not in label: problems.append(f'iPad: new-only should be 1: {label!r}')
+    pg.click('#moreBtn'); pg.click('#ledgerBtn'); pg.wait_for_selector('#ledgerBox:not([hidden])')
+    pg.screenshot(path=f'{OUT}/ledger-2-ipad-panel.png')
+    if (pg.text_content('#ledgerNewN'), pg.text_content('#ledgerMissN')) != ('1', '0'):
+        problems.append(f"iPad panel counts: {pg.text_content('#ledgerNewN')}, {pg.text_content('#ledgerMissN')}")
+    pad.close()
+
+    # older version: lastBackup { id } becomes the baseline
+    ctx, page = new_ctx(p, 'iPad Pro 13 (M4) landscape')
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(URL); page.wait_for_load_state('networkidle')
+    add(page, files[:3], 3)
+    page.evaluate("localStorage.removeItem('baseline'); localStorage.setItem('lastBackup', JSON.stringify({ id: 2, at: Date.now() }))")
+    page.reload(); page.wait_for_load_state('networkidle'); page.wait_for_timeout(1000)
+    on, label = new_label(page)
+    if not on or '(1)' not in label: problems.append(f'migration from lastBackup: {label!r}')
+    ctx.close()
+    problems += [f'Console errors: {e}' for e in errors]
+    return problems
+
+
 def check(p, name, files):
     problems = []
     ctx, page = new_ctx(p, name)
@@ -621,6 +720,10 @@ def main():
         failed |= bool(probs)
         probs = diff_backup(p, files)
         print(('NG ' if probs else 'OK ') + '差分バックアップ')
+        for x in probs: print('   - ' + x)
+        failed |= bool(probs)
+        probs = ledger_devices(p, files)
+        print(('NG ' if probs else 'OK ') + 'バックアップの基準（2台）')
         for x in probs: print('   - ' + x)
         failed |= bool(probs)
         probs = rotation(p, files)
