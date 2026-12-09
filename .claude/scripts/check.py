@@ -230,6 +230,95 @@ def backup_roundtrip(p, files):
     return problems
 
 
+def diff_backup(p, files):
+    """Differential backup: after a full backup, "Export new photos only" holds just the new photos plus the tags/notes
+    of the others; restoring full + new rebuilds everything, in either order, without duplicates"""
+    problems = []
+    name = 'iPad Pro 13 (M4) landscape'
+    ctx, page = new_ctx(p, name)
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(URL); page.wait_for_load_state('networkidle')
+    page.set_input_files('#fileInput', files[:3])
+    page.wait_for_function("document.querySelectorAll('.cell').length >= 3", timeout=30000)
+    page.wait_for_timeout(800)
+    page.click('#moreBtn'); page.wait_for_selector('#moreMenu:not([hidden])')
+    if page.is_enabled('#exportNewBtn'): problems.append('"Export new photos only" is enabled before any backup')
+
+    def export(btn, path):
+        page.click('#moreBtn') if page.is_hidden('#moreMenu') else None
+        page.click(btn)
+        page.wait_for_selector('#toastActs:not([hidden])', timeout=30000)
+        txt = page.text_content('#toastText') or ''
+        with page.expect_download() as dl:
+            page.click('#toastOk')
+        dl.value.save_as(path)
+        page.wait_for_timeout(300)
+        return dl.value.suggested_filename, txt
+
+    full = os.path.join(OUT, 'diff-full.gallerybackup')
+    export('#exportBtn', full)
+    page.click('#moreBtn'); page.wait_for_selector('#moreMenu:not([hidden])')
+    if page.is_enabled('#exportNewBtn'): problems.append('"Export new photos only" is enabled with no new photos')
+    page.click('#moreBtn'); page.wait_for_timeout(200)
+
+    # tag an old photo after the full backup, then add two new photos
+    page.locator('.cell').first.tap(); page.wait_for_selector('#viewer:not([hidden])')
+    page.click('#vtagAdd'); page.wait_for_timeout(200)
+    page.once('dialog', lambda d: d.accept('花'))
+    page.click('#vtagMenu .tagact[data-act="new"]'); page.wait_for_timeout(400)
+    page.click('#closeBtn'); page.wait_for_timeout(400)
+    page.set_input_files('#fileInput', files[3:5])
+    page.wait_for_function("document.querySelectorAll('.cell').length >= 5", timeout=30000)
+    page.wait_for_timeout(800)
+    page.click('#moreBtn'); page.wait_for_selector('#moreMenu:not([hidden])')
+    label = page.text_content('#exportNewBtn') or ''
+    if not page.is_enabled('#exportNewBtn') or '(2)' not in label: problems.append(f'"Export new photos only" label/state wrong: {label!r}')
+    page.screenshot(path=f'{OUT}/diff-0-menu.png')
+    new = os.path.join(OUT, 'diff-new.gallerybackup')
+    fname, txt = export('#exportNewBtn', new)
+    page.screenshot(path=f'{OUT}/diff-1-saved.png')
+    if not fname.endswith('-new.gallerybackup'): problems.append(f'differential file name: {fname}')
+    if '2 photos' not in txt: problems.append(f'ready message: {txt!r}')
+    page.click('#moreBtn'); page.wait_for_selector('#moreMenu:not([hidden])')
+    if page.is_enabled('#exportNewBtn'): problems.append('"Export new photos only" still enabled right after saving it')
+    ctx.close()
+
+    with zipfile.ZipFile(new) as z:
+        man = json.loads(z.read('manifest.json'))
+        photos = [n for n in z.namelist() if n.startswith('photos/')]
+        if len(photos) != 2: problems.append(f'differential holds {len(photos)} photos (expected 2)')
+        if man.get('partial') is not True or man.get('format') != 1: problems.append('manifest partial/format wrong')
+        metaonly = [x for x in man['photos'] if 'file' not in x]
+        if [x.get('tags') for x in metaonly] != [['花']]: problems.append(f'tags of old photos not carried: {metaonly}')
+    if os.path.getsize(new) >= os.path.getsize(full): problems.append('differential is not smaller than the full backup')
+
+    count = """async () => {
+      const d = await new Promise(r => { const q = indexedDB.open('gallery'); q.onsuccess = () => r(q.result); });
+      const all = await new Promise(r => { const q = d.transaction('meta').objectStore('meta').getAll(); q.onsuccess = () => r(q.result); });
+      return [all.length, all.filter(m => (m.tags || []).includes('花')).length];
+    }"""
+    for order in [(full, new), (new, full)]:
+        ctx, page = new_ctx(p, name)
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.goto(URL); page.wait_for_load_state('networkidle')
+        page.set_input_files('#empty .backupInput', order[0])
+        page.wait_for_function("document.querySelectorAll('.cell').length >= 2", timeout=30000)
+        page.wait_for_timeout(1500)
+        first = page.text_content('#toastText') or ''
+        if "couldn't" in first: problems.append(f'restoring {os.path.basename(order[0])} first: {first!r}')
+        page.set_input_files('#moreMenu .backupInput', order[1])
+        page.wait_for_timeout(3000)
+        page.set_input_files('#moreMenu .backupInput', new)  # again: no duplicates
+        page.wait_for_timeout(2500)
+        got = page.evaluate(count)
+        if got != [5, 1]: problems.append(f'restore {[os.path.basename(x) for x in order]}: photos/tagged = {got} (expected [5, 1])')
+        if order[0] == full: page.screenshot(path=f'{OUT}/diff-2-restored.png')
+        ctx.close()
+    problems += [f'Console errors: {e}' for e in errors]
+    return problems
+
+
 def check(p, name, files):
     problems = []
     ctx, page = new_ctx(p, name)
@@ -528,6 +617,10 @@ def main():
             failed |= bool(probs)
         probs = year_month_fold(p)
         print(('NG ' if probs else 'OK ') + '年・月の折り畳み')
+        for x in probs: print('   - ' + x)
+        failed |= bool(probs)
+        probs = diff_backup(p, files)
+        print(('NG ' if probs else 'OK ') + '差分バックアップ')
         for x in probs: print('   - ' + x)
         failed |= bool(probs)
         probs = rotation(p, files)

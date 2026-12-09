@@ -42,7 +42,7 @@
 | IndexedDB `gallery`（version 1） `meta` | `{ id, sig, added, date, tags, memo }` 一覧表示用。`memo` は写真ごとのメモ（無ければ空扱い）。`date` は撮影日時（Exif → ファイル日付 → 取り込み日時） |
 | IndexedDB `thumbs` | `{ id, blob }` サムネイル（短辺 400px の JPEG） |
 | IndexedDB `photos` | `{ id, blob, name }` 元画像 |
-| localStorage | `order`（並び順）、`cellSize`（表示サイズ）、`tagList`（タグの一覧。初めて使うときは空）、`lang`（表示言語 `en` / `ja`）、`blobCheck`（壊れた写真の確認・修復が済んだら `1`）、`repairTry`（修復を試した回数） |
+| localStorage | `order`（並び順）、`cellSize`（表示サイズ）、`tagList`（タグの一覧。初めて使うときは空）、`lang`（表示言語 `en` / `ja`）、`blobCheck`（壊れた写真の確認・修復が済んだら `1`）、`repairTry`（修復を試した回数）、`lastBackup`（最後に保存したバックアップ `{ id, at }`。`id` はそのとき入っていた写真の最大の id） |
 
 - **IndexedDB のバージョンやストア構成を変えない。** 利用者の端末にはすでに写真が保存されている。version を上げると、キャッシュに残った古い版のアプリがデータベースを開けなくなる。新しい項目は既存レコードへのフィールド追加か localStorage で対応する。
 - 既存データが無い・古い場合でも動くようにする（例: `date` が無い写真は起動時に補完、`tags` が無ければ空扱い）。
@@ -50,6 +50,7 @@
 - **バックアップ ZIP の形式（`manifest.json` の `format: 1`）も互換性を保つ。** `manifest.json` の `app` は改名後も `'Gallery'` のまま（読み込み時の判定に使う）。 古いバックアップを読めなくしない。項目を足すときは任意項目として追加し、変えるなら `format` を上げて古い形式も読めるようにする。
   - ZIP は自前の実装（無圧縮で書く。読むときは無圧縮と deflate に対応、4GB 超は ZIP64）。写真は 1 枚ずつ読み込んで処理する。
   - 拡張子は `.gallerybackup`（`.zip` だと iOS の「ファイル」アプリでタップしただけで展開される）。読み込みの `<input>` に `accept` を付けない（未知の拡張子が選べなくなる）。中身の `manifest.json` で判定する。
+  - 差分バックアップ（「新しい写真だけ書き出す」）: `lastBackup.id` より大きい id の写真だけを入れ、ほかの写真はタグ・メモだけの記録（`file` 無し）を入れる。`manifest.partial: true`（任意項目、`format` は 1 のまま）。読む側は `file` の無い記録を、登録済みならタグ・メモの統合、無ければ飛ばす。`lastBackup` は共有シートで保存できたときだけ更新する。
   - 展開→「圧縮」し直した ZIP（1 段深いフォルダ・`__MACOSX` 付き）も読めるようにしている。
 
 ## 実装上の注意（過去に起きた問題）
