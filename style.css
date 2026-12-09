@@ -348,6 +348,30 @@ body.selecting .cell.sel::after { background-image: var(--chk-on); }
 .menuopt:disabled { color: var(--graphite); cursor: default; }
 .menusep { height: 0; margin: 6px 0; border-top: var(--frame) solid var(--line); }
 #moreBtn.on { opacity: .6; }
+
+/* バックアップの基準（⋯ メニューから開く） */
+#ledgerBox {
+  position: fixed;
+  z-index: 31;
+  top: calc(var(--st) + var(--wf) + 60px);
+  right: calc(var(--sr) + var(--pad));
+  width: min(340px, calc(100vw - var(--sl) - var(--sr) - 2 * var(--wf) - 12px));
+  padding: 16px 18px 12px;
+  background: var(--shade);
+  border: var(--frame) solid var(--line);
+  border-radius: 10px;
+  font-size: 14px;
+}
+#ledgerBox h2 { margin: 0; font: 600 16px/1.3 var(--sans); }
+#ledgerBox .lsub { margin: 4px 0 0; color: var(--graphite); font-size: 12px; line-height: 1.5; }
+#ledgerSum { margin: 10px 0 8px; }
+#ledgerBox .lrow { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: var(--frame) solid var(--line); }
+#ledgerBox .lrow span { flex: 1; }
+#ledgerBox .lrow b { font-weight: 600; font-variant-numeric: tabular-nums; }
+#ledgerBox .lrow .tagact { padding: 10px 4px 10px 8px; text-decoration: underline; text-underline-offset: 3px; }
+#ledgerBox .lrow .tagact:disabled { color: var(--graphite); text-decoration: none; cursor: default; }
+#ledgerBox .lrow + .lsub { padding-top: 8px; border-top: var(--frame) solid var(--line); }
+#ledgerBox .lacts { display: flex; justify-content: flex-end; margin-top: 10px; }
 /* バックアップと復元はいつも ⋯ の中。言語は広い画面（iPad）ではヘッダーに直接、狭い画面では ⋯ に入れる */
 #langBtn, .menusep.langOpt { display: none; }
 #wideActs { display: flex; align-items: center; gap: 2px; }
@@ -733,7 +757,7 @@ body.selecting .cell.sel::after { background-image: var(--chk-on); }
   .yhead .fold { font-size: 20px; }
   .mhead .fold { font-size: 15px; }
   body.selecting .cell::after { width: 24px; height: 24px; right: calc(var(--matw) + 2px); bottom: calc(var(--matw) + 2px); }
-  #tagMenu, #moreMenu { top: calc(var(--st) + var(--wf) + 50px); right: calc(var(--sr) + var(--wf) + 6px); }
+  #tagMenu, #moreMenu, #ledgerBox { top: calc(var(--st) + var(--wf) + 50px); right: calc(var(--sr) + var(--wf) + 6px); }
   .slide { padding-top: calc(var(--st) + 62px + var(--fm)); padding-bottom: calc(var(--sb) + 78px + var(--fm)); }
   .btn.round { width: 40px; height: 40px; }
   #vtitle { max-width: calc(100% - 190px); }
