@@ -92,6 +92,8 @@
       langAria: 'Switch to English',
       more: 'その他',
       exportBackup: 'バックアップを書き出す',
+      exportNew: (n) => n ? `新しい写真だけ書き出す（${n}枚）` : '新しい写真だけ書き出す',
+      backupReadyNew: (n, size) => `新しい写真のバックアップの準備ができました（${n}枚・${size}）`,
       importBackup: 'バックアップを読み込む',
       exporting: (d, n) => `書き出し中… ${d} / ${n}`,
       backupReady: (n, size) => `バックアップの準備ができました（${n}枚・${size}）`,
@@ -184,6 +186,8 @@
       langAria: '日本語に切り替え',
       more: 'More',
       exportBackup: 'Export backup',
+      exportNew: (n) => n ? `Export new photos only (${n})` : 'Export new photos only',
+      backupReadyNew: (n, size) => `Backup of new photos ready (${n} ${n === 1 ? 'photo' : 'photos'}, ${size})`,
       importBackup: 'Import backup',
       exporting: (d, n) => `Exporting… ${d} / ${n}`,
       backupReady: (n, size) => `Backup ready (${n} ${n === 1 ? 'photo' : 'photos'}, ${size})`,
@@ -1822,11 +1826,34 @@
   const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', heif: 'image/heif', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif' };
 
   let backupBusy = false;
-  async function exportBackup(force64 = false) {
+  // 前回保存したバックアップ: { id: そのとき入っていた写真の最大の id, at: 日時 }。
+  // id は取り込むたびに増えるので、これより大きい id の写真が「新しい写真」（差分バックアップの対象）
+  const lastBackup = () => {
+    try { const v = JSON.parse(localStorage.getItem('lastBackup') || 'null'); return v && Number(v.id) > 0 ? v : null; } catch { return null; }
+  };
+  const newSinceBackup = () => { const lb = lastBackup(); return lb ? all.filter((x) => x.id > lb.id).length : 0; };
+  // onlyNew: 差分バックアップ。新しい写真だけを入れ、ほかの写真はタグとメモだけ（file の無い記録）を入れる
+  async function exportBackup(force64 = false, onlyNew = false) {
     if (backupBusy || !all.length) return null;
+    const lb = onlyNew ? lastBackup() : null;
+    if (onlyNew && (!lb || !newSinceBackup())) return null;
     backupBusy = true;
     try {
-      const list = all.slice().sort((a, b) => a.date - b.date || a.id - b.id);
+      const maxId = all.reduce((m, x) => Math.max(m, x.id), 0);
+      const sorted = all.slice().sort((a, b) => a.date - b.date || a.id - b.id);
+      const list = lb ? sorted.filter((x) => x.id > lb.id) : sorted;
+      const metaOnly = [];
+      if (lb) {
+        for (const x of sorted) {
+          if (x.id > lb.id) continue;
+          const m = metaById.get(x.id) || {};
+          if (!(m.tags && m.tags.length) && !m.memo) continue;
+          const rec = { sig: m.sig, added: m.added, date: m.date };
+          if (m.tags && m.tags.length) rec.tags = m.tags;
+          if (m.memo) rec.memo = m.memo;
+          metaOnly.push(rec);
+        }
+      }
       const entries = [];
       const photos = [];
       let done = 0;
@@ -1850,6 +1877,8 @@
         photos.push(rec);
       }
       const manifest = { app: 'Gallery', /* 互換のため名前を変えても 'Gallery' のまま */ format: BACKUP_FORMAT, exported: new Date().toISOString(), tags: TAGS, photos };
+      // 差分: 任意項目 partial を付け、写真の無い記録（タグとメモ）を後ろに足す。format は 1 のまま（読む側は file の無い記録を飛ばす）
+      if (lb) { manifest.partial = true; manifest.photos = photos.concat(metaOnly); }
       entries.unshift({ name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(manifest, null, 1)) });
       const per = new Map(); // ZIP の項目番号 → 写真の番号（進み具合の表示用）
       let k = 0;
@@ -1857,8 +1886,8 @@
       const zip = await makeZip(entries, (n) => { if (per.has(n)) { done = per.get(n); tick(); } }, force64);
       const stamp = new Date();
       // 拡張子は .gallerybackup（中身は ZIP）。.zip だと「ファイル」アプリでタップしただけで展開されてしまうため
-      const fname = `gallery-backup-${stamp.getFullYear()}-${String(stamp.getMonth() + 1).padStart(2, '0')}-${String(stamp.getDate()).padStart(2, '0')}.gallerybackup`;
-      return { zip, fname, count: photos.length };
+      const fname = `gallery-backup-${stamp.getFullYear()}-${String(stamp.getMonth() + 1).padStart(2, '0')}-${String(stamp.getDate()).padStart(2, '0')}${lb ? '-new' : ''}.gallerybackup`;
+      return { zip, fname, count: photos.length, maxId, onlyNew: !!lb };
     } catch (err) {
       console.warn('export failed', err);
       showToast(T('exportFailed'));
@@ -1890,16 +1919,20 @@
   let pendingSave = null;
   function askToSave(res) {
     pendingSave = res;
-    showToast(T('backupReady', res.count, fmtBytes(res.zip.size)), 1);
+    showToast(T(res.onlyNew ? 'backupReadyNew' : 'backupReady', res.count, fmtBytes(res.zip.size)), 1);
     toastActs.hidden = false;
   }
   function endSave() { pendingSave = null; toastActs.hidden = true; }
   $('#toastOk').addEventListener('click', async () => {
     if (!pendingSave) return;
-    const { zip, fname } = pendingSave;
+    const { zip, fname, maxId } = pendingSave;
     endSave();
     const ok = await saveFile(zip, fname);
-    if (ok) { showToast(T('exported')); hideToast(2400); } else toast.hidden = true;
+    if (ok) {
+      // 保存できたときだけ記録する（共有シートを閉じたときは、次の差分に含めたままにする）
+      try { localStorage.setItem('lastBackup', JSON.stringify({ id: maxId, at: Date.now() })); } catch {}
+      showToast(T('exported')); hideToast(2400);
+    } else toast.hidden = true;
   });
   $('#toastCancel').addEventListener('click', () => { endSave(); toast.hidden = true; });
 
@@ -2110,7 +2143,7 @@
               await replaceBlobs(have.id, blob, thumb, r.name);
             }
             merged++;
-          } else {
+          } else if (r.file) {
             const { blob, thumb } = await photoFromBackup(zip, r);
             const date = Number(r.date) || Number(r.added) || Date.now();
             const sig = r.sig || `${r.name}|${blob.size}|${date}`;
@@ -2148,17 +2181,21 @@
     moreMenu.hidden = !open;
     moreBtn.classList.toggle('on', open);
     $('#exportBtn').disabled = !all.length || backupBusy;
+    const n = newSinceBackup();
+    exportNewBtn.textContent = T('exportNew', n);
+    exportNewBtn.disabled = !n || backupBusy;
   }
   moreBtn.addEventListener('click', () => setMoreMenu(moreMenu.hidden));
   document.addEventListener('click', (e) => {
     if (moreMenu.hidden) return;
     if (!e.composedPath().some((n) => n === moreMenu || n === moreBtn)) setMoreMenu(false);
   });
-  for (const b of [$('#exportBtn')]) {
+  const exportNewBtn = $('#exportNewBtn');
+  for (const b of [$('#exportBtn'), exportNewBtn]) {
     b.addEventListener('click', async () => {
       setMoreMenu(false);
       endSave();
-      const res = await exportBackup();
+      const res = await exportBackup(false, b === exportNewBtn);
       if (res) askToSave(res);
     });
   }
