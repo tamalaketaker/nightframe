@@ -372,6 +372,19 @@ body.selecting .cell.sel::after { background-image: var(--chk-on); }
 #ledgerBox .lrow .tagact:disabled { color: var(--graphite); text-decoration: none; cursor: default; }
 #ledgerBox .lrow + .lsub { padding-top: 8px; border-top: var(--frame) solid var(--line); }
 #ledgerBox .lacts { display: flex; justify-content: flex-end; margin-top: 10px; }
+#ledgerBox { max-height: calc(100vh - var(--st) - var(--sb) - 2 * var(--wf) - 90px); max-height: calc(100dvh - var(--st) - var(--sb) - 2 * var(--wf) - 90px); overflow-y: auto; overscroll-behavior: contain; }
+#ledgerBox h3 { margin: 18px 0 4px; padding-top: 14px; border-top: var(--frame) solid var(--line); font: 600 15px/1.3 var(--sans); }
+#ledgerBox .llist { list-style: none; margin: 0; padding: 0; }
+#ledgerBox .llist li { position: relative; padding: 8px 0; border-top: 1px solid rgba(236, 234, 228, .1); }
+#ledgerBox .llist li:first-child { border-top: 0; }
+#ledgerBox .lname { display: block; overflow-wrap: anywhere; }
+#ledgerBox .lmeta { display: block; margin-top: 2px; color: var(--graphite); font-size: 12px; overflow-wrap: anywhere; }
+#ledgerBox #ledgerHist li { padding-right: 96px; }
+#ledgerBox #ledgerHist li.lmore { padding-right: 0; }
+#ledgerHist .lbadge { position: absolute; right: 0; top: 9px; padding: 1px 6px; border: var(--frame) solid var(--mat); font-size: 12px; font-weight: 500; white-space: nowrap; }
+#ledgerHist li.drop .lbadge { border-color: var(--line); color: var(--graphite); }
+#ledgerBox .lmore { color: var(--graphite); font-size: 12px; }
+#ledgerMissList { margin-bottom: 4px; }
 /* バックアップと復元はいつも ⋯ の中。言語は広い画面（iPad）ではヘッダーに直接、狭い画面では ⋯ に入れる */
 #langBtn, .menusep.langOpt { display: none; }
 #wideActs { display: flex; align-items: center; gap: 2px; }

@@ -402,7 +402,32 @@ def ledger_devices(p, files):
     pg.screenshot(path=f'{OUT}/ledger-2-ipad-panel.png')
     if (pg.text_content('#ledgerNewN'), pg.text_content('#ledgerMissN')) != ('1', '0'):
         problems.append(f"iPad panel counts: {pg.text_content('#ledgerNewN')}, {pg.text_content('#ledgerMissN')}")
+    hist = pg.locator('#ledgerHist li').all_text_contents()
+    if len(hist) != 2 or any('Keep' not in h for h in hist): problems.append(f'iPad history (expected 2, both Keep): {hist}')
+    if not any('iPhone' in h and 'New' in h for h in hist): problems.append(f'iPad history lacks the iPhone diff: {hist}')
+    # a new full backup makes the older files deletable
+    pg.click('#ledgerClose'); pg.wait_for_timeout(200)
+    export(pg, '#exportBtn', os.path.join(OUT, 'ledger-ipad-full2.gallerybackup'))
+    pg.click('#moreBtn'); pg.click('#ledgerBtn'); pg.wait_for_selector('#ledgerBox:not([hidden])')
+    badges = pg.locator('#ledgerHist .lbadge').all_text_contents()
+    if badges != ['Keep', 'Can delete', 'Can delete']: problems.append(f'history after a 2nd full backup: {badges}')
+    pg.screenshot(path=f'{OUT}/ledger-3-ipad-history.png')
     pad.close()
+
+    # a third device that imports only the iPhone diff: the 3 iPad photos are listed as not on this device
+    ctx, page = new_ctx(p, 'iPhone 16 Pro')
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(URL); page.wait_for_load_state('networkidle')
+    page.set_input_files('#empty .backupInput', new)
+    page.wait_for_function("document.querySelectorAll('.cell').length >= 2", timeout=30000); page.wait_for_timeout(1500)
+    page.click('#moreBtn'); page.click('#ledgerBtn'); page.wait_for_selector('#ledgerBox:not([hidden])')
+    if page.text_content('#ledgerMissN') != '3': problems.append(f"3rd device: not on this device = {page.text_content('#ledgerMissN')} (expected 3)")
+    page.click('#ledgerMissShow'); page.wait_for_timeout(200)
+    rows = page.locator('#ledgerMissList li').all_text_contents()
+    if len(rows) != 3 or not all('ledger-ipad-full' not in r and 'gallery-backup-' in r for r in rows): problems.append(f'3rd device missing list: {rows}')
+    if page.evaluate("document.documentElement.scrollWidth > innerWidth"): problems.append('3rd device: panel overflows')
+    page.screenshot(path=f'{OUT}/ledger-4-missing-list.png')
+    ctx.close()
 
     # older version: lastBackup { id } becomes the baseline
     ctx, page = new_ctx(p, 'iPad Pro 13 (M4) landscape')

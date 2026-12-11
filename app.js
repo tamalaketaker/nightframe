@@ -103,6 +103,19 @@
       ledgerShow: '表示',
       ledgerHint: '「新しい写真だけ書き出す」は、基準に無い写真を書き出します。どの端末のバックアップを読み込んでも、その写真は基準に入ります',
       newOnly: '基準に無い写真',
+      ledgerList: '一覧',
+      ledgerListHide: 'たたむ',
+      ledgerHist: 'バックアップの履歴',
+      ledgerHistNone: 'まだ履歴がありません（この版より前のバックアップは、読み込むと載ります）',
+      histFull: (n) => `全体 ${n}枚`,
+      histNew: (n) => `新しい写真 ${n}枚`,
+      histKeep: '残す',
+      histDrop: '消してよい',
+      histHint: '「残す」のファイルを全部読み込めば、基準の写真をすべて戻せます。「消してよい」のファイルの写真は、もっと新しいファイルにも入っています',
+      inFile: (f) => `入っているファイル: ${f}`,
+      inFileNone: '入っているファイル: 不明（以前の版の記録）',
+      noName: '名前なし',
+      moreRows: (n) => `ほか ${n}枚`,
       filteredNew: (k, n) => `基準に無い ${k} / ${n}枚`,
       noNew: '基準に無い写真はありません',
       importBackup: 'バックアップを読み込む',
@@ -208,6 +221,19 @@
       ledgerShow: 'Show',
       ledgerHint: '"Export new photos only" exports the photos not in the baseline. Importing a backup from any device adds its photos to the baseline',
       newOnly: 'Not in the baseline',
+      ledgerList: 'List',
+      ledgerListHide: 'Hide',
+      ledgerHist: 'Backup history',
+      ledgerHistNone: 'No history yet (backups from earlier versions appear here once imported)',
+      histFull: (n) => `Full · ${n} ${n === 1 ? 'photo' : 'photos'}`,
+      histNew: (n) => `New · ${n} ${n === 1 ? 'photo' : 'photos'}`,
+      histKeep: 'Keep',
+      histDrop: 'Can delete',
+      histHint: 'Importing every "Keep" file restores all the photos in the baseline. The photos in a "Can delete" file are also in a newer file',
+      inFile: (f) => `In: ${f}`,
+      inFileNone: 'In: unknown (recorded by an earlier version)',
+      noName: 'No name',
+      moreRows: (n) => `and ${n} more`,
       filteredNew: (k, n) => `Not in baseline ${k} / ${n}`,
       noNew: 'Every photo is in the baseline',
       importBackup: 'Import backup',
@@ -439,22 +465,59 @@
   let activeTag = null;       // 絞り込み中のタグ（null = すべて）
   const tagsOf = (id) => (metaById.get(id) && metaById.get(id).tags) || [];
 
-  // バックアップの基準: 保存・読み込みしたバックアップに入っている写真の sig の一覧（localStorage baseline: { at, sigs }）。
-  // バックアップの manifest.baseline にも入れて、端末をまたいで受け渡す。基準に無い写真が「新しい写真」（差分バックアップの対象）
+  // バックアップの基準: 保存・読み込みしたバックアップに入っている写真と、そのバックアップの履歴。
+  // localStorage baseline: { at, sigs, photos: { sig: [撮影日時, ファイル名, バックアップの id…] }, backups: [{ id, file, at, dev, n, kind }] }
+  // バックアップの manifest.ledger（と、以前の版向けの manifest.baseline）にも入れて端末をまたいで受け渡す。基準に無い写真が「新しい写真」
+  const LEDGER_MAX_BACKUPS = 200;
   let ledger = (() => {
     try {
       const v = JSON.parse(localStorage.getItem('baseline') || 'null');
-      if (v && Array.isArray(v.sigs)) return { at: Number(v.at) || 0, sigs: new Set(v.sigs.filter((x) => typeof x === 'string' && x)) };
+      if (v && Array.isArray(v.sigs)) {
+        const L = { at: Number(v.at) || 0, sigs: new Set(), info: new Map(), backups: [] };
+        for (const x of v.sigs) if (typeof x === 'string' && x) L.sigs.add(x);
+        mergeInto(L, v.backups, v.photos && typeof v.photos === 'object' ? Object.entries(v.photos).map(([k, a]) => [k, ...(Array.isArray(a) ? a : [])]) : []);
+        return L;
+      }
     } catch {}
     return null;
   })();
-  const saveLedger = () => { try { localStorage.setItem('baseline', JSON.stringify({ at: ledger.at, sigs: [...ledger.sigs] })); } catch {} };
-  function addToLedger(list, at = Date.now()) {
-    if (!ledger) ledger = { at: 0, sigs: new Set() };
-    for (const x of list) if (typeof x === 'string' && x) ledger.sigs.add(x);
+  // backups: バックアップの記録の配列、photos: [sig, 撮影日時, ファイル名, ...バックアップの id] の配列
+  function mergeInto(L, backups, photos) {
+    if (Array.isArray(backups)) {
+      const have = new Set(L.backups.map((x) => x.id));
+      for (const r of backups) {
+        if (!r || typeof r.id !== 'string' || have.has(r.id)) continue;
+        have.add(r.id);
+        L.backups.push({ id: r.id, file: String(r.file || ''), at: Number(r.at) || 0, dev: String(r.dev || ''), n: Number(r.n) || 0, kind: r.kind === 'new' ? 'new' : 'full' });
+      }
+      L.backups.sort((a, b) => a.at - b.at);
+      if (L.backups.length > LEDGER_MAX_BACKUPS) L.backups.splice(0, L.backups.length - LEDGER_MAX_BACKUPS);
+    }
+    for (const a of photos || []) {
+      if (!Array.isArray(a) || typeof a[0] !== 'string' || !a[0]) continue;
+      const sig = a[0];
+      L.sigs.add(sig);
+      let it = L.info.get(sig);
+      if (!it) L.info.set(sig, (it = { d: 0, nm: '', b: new Set() }));
+      if (!it.d && Number(a[1])) it.d = Number(a[1]);
+      if (!it.nm && typeof a[2] === 'string') it.nm = a[2].slice(0, 200);
+      for (const id of a.slice(3)) if (typeof id === 'string' && id) it.b.add(id);
+    }
+  }
+  const ledgerPhotos = (L) => [...L.sigs].map((sig) => { const it = L.info.get(sig); return it ? [sig, it.d, it.nm, ...it.b] : [sig, 0, '']; });
+  const saveLedger = () => {
+    try { localStorage.setItem('baseline', JSON.stringify({ at: ledger.at, sigs: [...ledger.sigs], photos: Object.fromEntries(ledgerPhotos(ledger).map((a) => [a[0], a.slice(1)])), backups: ledger.backups })); } catch {}
+  };
+  function addToLedger(backups, photos, at = Date.now()) {
+    if (!ledger) ledger = { at: 0, sigs: new Set(), info: new Map(), backups: [] };
+    mergeInto(ledger, backups, photos);
     ledger.at = at;
     saveLedger();
   }
+  // 端末の種類（履歴に「どの端末で書き出したか」を出す）
+  const deviceKind = () => /iPhone/.test(navigator.userAgent) ? 'iPhone'
+    : (/iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) ? 'iPad'
+    : /Macintosh/.test(navigator.userAgent) ? 'Mac' : /Android/.test(navigator.userAgent) ? 'Android' : 'PC';
   const isNew = (id) => { const m = metaById.get(id); return !!m && !(ledger && ledger.sigs.has(m.sig)); };
   let newOnly = false;        // 基準に無い写真だけを表示中
 
@@ -1933,17 +1996,23 @@
       // 差分: 任意項目 partial を付け、写真の無い記録（タグとメモ）を後ろに足す。format は 1 のまま（読む側は file の無い記録を飛ばす）
       if (lb) { manifest.partial = true; manifest.photos = photos.concat(metaOnly); }
       // 基準（任意項目）: これまでの基準＋このバックアップの写真。読み込んだ端末の基準に足される
-      const saved = photos.map((r) => r.sig).filter(Boolean);
-      manifest.baseline = [...new Set([...(ledger ? ledger.sigs : []), ...saved])];
+      // 基準の履歴（任意項目 ledger）: これまでの履歴＋このバックアップ。self がこのファイルの記録
+      const stamp = new Date();
+      // 拡張子は .gallerybackup（中身は ZIP）。.zip だと「ファイル」アプリでタップしただけで展開されてしまうため
+      const fname = `gallery-backup-${stamp.getFullYear()}-${String(stamp.getMonth() + 1).padStart(2, '0')}-${String(stamp.getDate()).padStart(2, '0')}${lb ? '-new' : ''}.gallerybackup`;
+      const self = { id: `${stamp.getTime().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, file: fname, at: stamp.getTime(), dev: deviceKind(), n: photos.length, kind: lb ? 'new' : 'full' };
+      const saved = photos.filter((r) => r.sig).map((r) => [r.sig, Number(r.date) || 0, r.name || '', self.id]);
+      const next = { at: 0, sigs: new Set(), info: new Map(), backups: [] };
+      if (ledger) mergeInto(next, ledger.backups, ledgerPhotos(ledger));
+      mergeInto(next, [self], saved);
+      manifest.ledger = { self: self.id, backups: next.backups, photos: ledgerPhotos(next) };
+      manifest.baseline = [...next.sigs]; // 以前の版（sig の一覧だけ読む）向け
       entries.unshift({ name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(manifest, null, 1)) });
       const per = new Map(); // ZIP の項目番号 → 写真の番号（進み具合の表示用）
       let k = 0;
       entries.forEach((e, i) => { if (e.name.startsWith('photos/')) per.set(i + 1, ++k); });
       const zip = await makeZip(entries, (n) => { if (per.has(n)) { done = per.get(n); tick(); } }, force64);
-      const stamp = new Date();
-      // 拡張子は .gallerybackup（中身は ZIP）。.zip だと「ファイル」アプリでタップしただけで展開されてしまうため
-      const fname = `gallery-backup-${stamp.getFullYear()}-${String(stamp.getMonth() + 1).padStart(2, '0')}-${String(stamp.getDate()).padStart(2, '0')}${lb ? '-new' : ''}.gallerybackup`;
-      return { zip, fname, count: photos.length, saved, onlyNew: !!lb };
+      return { zip, fname, count: photos.length, saved, self, onlyNew: !!lb };
     } catch (err) {
       console.warn('export failed', err);
       showToast(T('exportFailed'));
@@ -1981,12 +2050,12 @@
   function endSave() { pendingSave = null; toastActs.hidden = true; }
   $('#toastOk').addEventListener('click', async () => {
     if (!pendingSave) return;
-    const { zip, fname, saved } = pendingSave;
+    const { zip, fname, saved, self } = pendingSave;
     endSave();
     const ok = await saveFile(zip, fname);
     if (ok) {
       // 保存できたときだけ記録する（共有シートを閉じたときは、次の差分に含めたままにする）
-      addToLedger(saved);
+      addToLedger([self], saved);
       if (newOnly) { sortItems(); render(); }
       showToast(T('exported')); hideToast(2400);
     } else toast.hidden = true;
@@ -2175,7 +2244,12 @@
       const bySig = new Map();
       for (const m of metaById.values()) bySig.set(m.sig, m);
       const list = manifest.photos;
-      const inBackup = Array.isArray(manifest.baseline) ? manifest.baseline.slice() : []; // このバックアップから基準に足す sig
+      // このバックアップから基準に足すもの。履歴の無い以前のバックアップは、ファイル名と書き出した日時で記録を作る
+      const L = manifest.ledger && typeof manifest.ledger === 'object' ? manifest.ledger : null;
+      const selfId = (L && typeof L.self === 'string' && L.self) || `f-${(Date.parse(manifest.exported) || Date.now()).toString(36)}-${(file.name || '').length}`;
+      const selfRec = (L && Array.isArray(L.backups) && L.backups.find((x) => x && x.id === selfId)) ||
+        { id: selfId, file: file.name || '', at: Date.parse(manifest.exported) || Date.now(), dev: '', n: (manifest.photos || []).filter((r) => r && r.file).length, kind: manifest.partial ? 'new' : 'full' };
+      const inBackup = Array.isArray(manifest.baseline) ? manifest.baseline.filter((x) => typeof x === 'string').map((x) => [x, 0, '']) : [];
       let done = 0;
       const tick = () => showToast(T('importing', done, list.length), done / list.length);
       tick();
@@ -2200,7 +2274,7 @@
               const { blob, thumb } = await photoFromBackup(zip, r);
               await replaceBlobs(have.id, blob, thumb, r.name);
             }
-            if (r.file) inBackup.push(have.sig);
+            if (r.file) inBackup.push([have.sig, Number(r.date) || have.date || 0, r.name || '', selfId]);
             merged++;
           } else if (r.file) {
             const { blob, thumb } = await photoFromBackup(zip, r);
@@ -2208,7 +2282,7 @@
             const sig = r.sig || `${r.name}|${blob.size}|${date}`;
             const rec = await addPhoto(blob, thumb, sig, date, { name: r.name, added: Number(r.added) || undefined, tags, memo });
             sigs.add(sig);
-            inBackup.push(sig);
+            inBackup.push([sig, date, r.name || '', selfId]);
             bySig.set(sig, rec);
             metaById.set(rec.id, rec);
             all.push({ id: rec.id, date: rec.date });
@@ -2223,7 +2297,7 @@
         done++; tick();
       }
       saveTags();
-      if (inBackup.length) addToLedger(inBackup);
+      addToLedger([...(L && Array.isArray(L.backups) ? L.backups : []), selfRec], [...(L && Array.isArray(L.photos) ? L.photos : []), ...inBackup]);
       sortItems();
       render();
       let msg = added ? T('imported', added) : T('noneAdded');
@@ -2270,17 +2344,73 @@
   }
   // バックアップの基準（⋯ メニューから開く）
   const ledgerBox = $('#ledgerBox');
+  const fmtWhen = (t, time = true) => new Date(t).toLocaleString(lang === 'ja' ? 'ja-JP' : 'en-US',
+    time ? { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' } : { year: 'numeric', month: 'short', day: 'numeric' });
+  let missOpen = false;
+  const LEDGER_ROWS = 100;
   function renderLedger() {
     const have = ledger && ledger.sigs.size;
-    $('#ledgerSum').textContent = have
-      ? T('ledgerSum', ledger.sigs.size, new Date(ledger.at).toLocaleString(lang === 'ja' ? 'ja-JP' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))
-      : T('ledgerNone');
+    $('#ledgerSum').textContent = have ? T('ledgerSum', ledger.sigs.size, fmtWhen(ledger.at)) : T('ledgerNone');
     const here = new Set(all.map((x) => (metaById.get(x.id) || {}).sig));
     const nNew = all.filter((x) => isNew(x.id)).length;
-    const nMiss = have ? [...ledger.sigs].filter((x) => !here.has(x)).length : 0;
+    const miss = have ? [...ledger.sigs].filter((x) => !here.has(x)) : [];
     $('#ledgerNewN').textContent = nNew;
-    $('#ledgerMissN').textContent = nMiss;
+    $('#ledgerMissN').textContent = miss.length;
     $('#ledgerShow').disabled = !nNew;
+    const listBtn = $('#ledgerMissShow');
+    if (!miss.length) missOpen = false;
+    listBtn.disabled = !miss.length;
+    listBtn.textContent = T(missOpen ? 'ledgerListHide' : 'ledgerList');
+    const byId = new Map((ledger ? ledger.backups : []).map((x) => [x.id, x]));
+    // 写真ごとに、入っている一番新しいバックアップ。どの写真の「一番新しい」にもならないファイルは消してよい
+    const keep = new Set();
+    if (ledger) for (const it of ledger.info.values()) {
+      let best = null;
+      for (const id of it.b) { const r = byId.get(id); if (r && (!best || r.at > best.at)) best = r; }
+      if (best) keep.add(best.id);
+    }
+    // この端末に無い写真（撮影日の新しい順）
+    const ml = $('#ledgerMissList');
+    ml.replaceChildren();
+    ml.hidden = !missOpen;
+    if (missOpen) {
+      const rows = miss.map((sig) => ({ sig, it: ledger.info.get(sig) || { d: 0, nm: '', b: new Set() } })).sort((a, b) => b.it.d - a.it.d);
+      for (const { sig, it } of rows.slice(0, LEDGER_ROWS)) {
+        const li = document.createElement('li');
+        const files = [...it.b].map((id) => byId.get(id)).filter(Boolean).sort((a, b) => b.at - a.at);
+        li.innerHTML = '<span class="lname"></span><span class="lmeta"></span>';
+        li.firstChild.textContent = `${it.d ? fmtWhen(it.d, false) : '—'} · ${it.nm || sig.split('|')[0] || T('noName')}`;
+        li.lastChild.textContent = files.length ? T('inFile', files[0].file + (files.length > 1 ? ` (+${files.length - 1})` : '')) : T('inFileNone');
+        ml.appendChild(li);
+      }
+      if (rows.length > LEDGER_ROWS) {
+        const li = document.createElement('li');
+        li.className = 'lmore';
+        li.textContent = T('moreRows', rows.length - LEDGER_ROWS);
+        ml.appendChild(li);
+      }
+    }
+    // バックアップの履歴（新しい順）
+    const hl = $('#ledgerHist');
+    hl.replaceChildren();
+    const hist = ledger ? ledger.backups.slice().reverse() : [];
+    $('#ledgerHistHint').hidden = !hist.length;
+    if (!hist.length) {
+      const li = document.createElement('li');
+      li.className = 'lmore';
+      li.textContent = T('ledgerHistNone');
+      hl.appendChild(li);
+    }
+    for (const r of hist) {
+      const li = document.createElement('li');
+      li.innerHTML = '<span class="lname"></span><span class="lmeta"></span><b class="lbadge"></b>';
+      li.children[0].textContent = r.file || T('noName');
+      li.children[1].textContent = [fmtWhen(r.at), r.dev, T(r.kind === 'new' ? 'histNew' : 'histFull', r.n)].filter(Boolean).join(' · ');
+      const k = keep.has(r.id);
+      li.children[2].textContent = T(k ? 'histKeep' : 'histDrop');
+      li.classList.toggle('drop', !k);
+      hl.appendChild(li);
+    }
   }
   function setLedger(open) {
     ledgerBox.hidden = !open;
@@ -2288,6 +2418,7 @@
   }
   $('#ledgerBtn').addEventListener('click', (e) => { e.stopPropagation(); setMoreMenu(false); setLedger(true); });
   $('#ledgerClose').addEventListener('click', () => setLedger(false));
+  $('#ledgerMissShow').addEventListener('click', () => { missOpen = !missOpen; renderLedger(); });
   $('#ledgerShow').addEventListener('click', () => {
     setLedger(false);
     if (selecting) return;
@@ -2340,7 +2471,7 @@
       if (!ledger) {
         try {
           const lb = JSON.parse(localStorage.getItem('lastBackup') || 'null');
-          if (lb && Number(lb.id) > 0) addToLedger(meta.filter((m) => m.id <= lb.id).map((m) => m.sig), Number(lb.at) || Date.now());
+          if (lb && Number(lb.id) > 0) addToLedger([], meta.filter((m) => m.id <= lb.id).map((m) => [m.sig, m.date || 0, '']), Number(lb.at) || Date.now());
         } catch {}
       }
       sortItems();
