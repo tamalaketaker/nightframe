@@ -498,6 +498,94 @@ def list_filters(p, files):
     return problems
 
 
+def rooms(p, files):
+    """Rooms: hang selected photos in a new room, open it from the ⋯ menu, reorder by tapping, take one down,
+    carry the room through a backup, rename and delete it; the select-mode header fits on iPhone SE"""
+    problems = []
+    errors = []
+    ctx, page = new_ctx(p, 'iPad Pro 13 (M4) landscape')
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(URL); page.wait_for_load_state('networkidle')
+    page.set_input_files('#fileInput', files[:4])
+    page.wait_for_function("document.querySelectorAll('.cell').length >= 4", timeout=30000)
+    page.wait_for_timeout(800)
+    cid = lambda: page.evaluate("[...document.querySelectorAll('#grid .cell')].map(c => +c.dataset.id)")
+    grid_ids = cid()
+    page.click('#selectBtn')
+    for i in range(3): page.locator('#grid .cell').nth(i).click()
+    page.click('#roomSelBtn'); page.wait_for_selector('#roomMenu:not([hidden])')
+    page.once('dialog', lambda d: d.accept('春'))
+    page.click('#roomMenu .roomnew'); page.wait_for_timeout(400)
+    if '春' not in (page.text_content('#toastText') or ''): problems.append(f"hang toast: {page.text_content('#toastText')!r}")
+    page.click('#moreBtn'); page.click('#roomsBtn'); page.wait_for_selector('#roomBox:not([hidden])')
+    page.screenshot(path=f'{OUT}/room-0-list.png')
+    rows = page.locator('#roomList .roomopt').all_text_contents()
+    if len(rows) != 1 or '春' not in rows[0] or '3' not in rows[0]: problems.append(f'room list: {rows}')
+    page.click('#roomList .roomopt'); page.wait_for_timeout(400)
+    inroom = cid()
+    if inroom != grid_ids[:3]: problems.append(f'room shows {inroom} (expected {grid_ids[:3]})')
+    if not page.is_visible('#roombar') or page.is_visible('#tagcloud') or page.is_visible('#sortBtn'): problems.append('room view: bar / tag cloud / sort button state wrong')
+    # reorder: tap the 3rd then the 1st
+    page.click('[data-room-act="order"]'); page.wait_for_timeout(200)
+    page.locator('#grid .cell').nth(2).click(); page.locator('#grid .cell').nth(0).click(); page.wait_for_timeout(200)
+    page.screenshot(path=f'{OUT}/room-1-reorder.png')
+    page.click('[data-room-act="done"]'); page.wait_for_timeout(300)
+    want = [inroom[2], inroom[0], inroom[1]]
+    if cid() != want: problems.append(f'after reorder: {cid()} (expected {want})')
+    page.reload(); page.wait_for_load_state('networkidle'); page.wait_for_timeout(800)
+    page.click('#moreBtn'); page.click('#roomsBtn'); page.click('#roomList .roomopt'); page.wait_for_timeout(400)
+    if cid() != want: problems.append(f'order not kept after reload: {cid()}')
+    # take the first one down
+    page.click('#selectBtn'); page.locator('#grid .cell').first.click(); page.click('#roomSelBtn'); page.wait_for_timeout(400)
+    if cid() != want[1:]: problems.append(f'after taking down: {cid()} (expected {want[1:]})')
+    page.screenshot(path=f'{OUT}/room-2-room.png')
+    if page.evaluate("document.documentElement.scrollWidth > innerWidth"): problems.append('room view overflows')
+    # backup carries the room
+    page.click('[data-room-act="back"]'); page.wait_for_timeout(300)
+    if page.locator('#grid .cell').count() != 4: problems.append('back to all photos does not show all')
+    page.click('#moreBtn'); page.click('#exportBtn')
+    page.wait_for_selector('#toastActs:not([hidden])', timeout=30000)
+    path = os.path.join(OUT, 'room.gallerybackup')
+    with page.expect_download() as dl:
+        page.click('#toastOk')
+    dl.value.save_as(path)
+    with zipfile.ZipFile(path) as z:
+        man = json.loads(z.read('manifest.json'))
+        if [len(r['sigs']) for r in man.get('rooms') or []] != [2]: problems.append(f"manifest rooms: {man.get('rooms')}")
+    # rename, then delete
+    page.click('#moreBtn'); page.click('#roomsBtn'); page.click('#roomList .roomopt'); page.wait_for_timeout(300)
+    page.once('dialog', lambda d: d.accept('春の庭'))
+    page.click('[data-room-act="rename"]'); page.wait_for_timeout(300)
+    if page.text_content('#roomName') != '春の庭': problems.append(f"rename: {page.text_content('#roomName')!r}")
+    page.once('dialog', lambda d: d.accept())
+    page.click('[data-room-act="delete"]'); page.wait_for_timeout(300)
+    if page.is_visible('#roombar') or page.locator('#grid .cell').count() != 4: problems.append('delete room: not back to all photos')
+    if page.evaluate("JSON.parse(localStorage.getItem('rooms')).length") != 0: problems.append('room not deleted')
+    ctx.close()
+    # a new device imports the backup: the room comes with it
+    ctx, page = new_ctx(p, 'iPhone SE')
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(URL); page.wait_for_load_state('networkidle')
+    page.set_input_files('#empty .backupInput', path)
+    page.wait_for_function("document.querySelectorAll('.cell').length >= 4", timeout=30000); page.wait_for_timeout(1500)
+    page.click('#moreBtn'); page.click('#roomsBtn'); page.wait_for_selector('#roomBox:not([hidden])')
+    rows = page.locator('#roomList .roomopt').all_text_contents()
+    if len(rows) != 1 or '2' not in rows[0]: problems.append(f'imported room: {rows}')
+    page.click('#roomList .roomopt'); page.wait_for_timeout(400)
+    if page.locator('#grid .cell').count() != 2: problems.append('imported room does not show 2 photos')
+    page.screenshot(path=f'{OUT}/room-3-se.png')
+    page.click('#selectBtn'); page.locator('#grid .cell').first.click(); page.wait_for_timeout(200)
+    hdr = page.evaluate("""(() => { const r = [...document.querySelectorAll('#bar .btn')].filter(b => b.offsetParent).map(b => b.getBoundingClientRect());
+      for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) { const a = r[i], b = r[j];
+        if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) return true; }
+      return document.documentElement.scrollWidth > innerWidth; })()""")
+    if hdr: problems.append('iPhone SE: select-mode header buttons overlap or overflow')
+    page.screenshot(path=f'{OUT}/room-4-se-select.png')
+    ctx.close()
+    problems += [f'Console errors: {e}' for e in errors]
+    return problems
+
+
 def check(p, name, files):
     problems = []
     ctx, page = new_ctx(p, name)
@@ -809,6 +897,10 @@ def main():
         failed |= bool(probs)
         probs = list_filters(p, files)
         print(('NG ' if probs else 'OK ') + '絞り込みの条件と並び順')
+        for x in probs: print('   - ' + x)
+        failed |= bool(probs)
+        probs = rooms(p, files)
+        print(('NG ' if probs else 'OK ') + '展示室')
         for x in probs: print('   - ' + x)
         failed |= bool(probs)
         probs = rotation(p, files)

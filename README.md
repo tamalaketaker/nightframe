@@ -44,6 +44,7 @@ All ornaments are drawn as inline SVG — no image files, no web fonts.
 - Switch the order with the button at the top right: **Oldest → Newest → Added** (remembered on the device). **Added** puts the photos you imported most recently first, grouped by the month you imported them
 - Three thumbnail sizes (larger on iPad; 4 / 3 / 2 columns on iPhone)
 - **Select** mode to delete or tag several photos at once
+- **Rooms**: hang the photos you pick in a room and arrange them in your own order. In **Select**, tap **Room** to hang the selected photos (or make a new room there). Open a room from ⋯ → **Rooms**; inside, **Reorder** lets you tap photos in the order you want them first, **Take down** (in Select) removes photos from the room, and **Rename** / **Delete** manage the room. Deleting a room never deletes photos. Rooms are saved in backups
 - Filter with the tag cloud. Tap several tags to combine them (**Match all** / **Match any** switches how), and add **No tags**, **With notes** or **Not in the baseline** on top. **All** clears the filter. With more than 10 tags, the first 10 are shown — tap **Show N more** to see them all
 - Manage tags right from the grid: **＋ New tag** at the end of the tag cloud creates one, and **Edit** lets you rename a tag (tap its name) or delete it (**Delete**). Renaming to an existing name merges the two. Add tags to photos with **Select** → **Tag**
 - Thumbnails load lazily, and ones far off-screen are released from memory
