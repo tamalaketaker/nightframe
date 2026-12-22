@@ -107,6 +107,7 @@
       add: '追加',
       tagMenuAria: '選択した写真のタグ',
       tagcloudAria: 'タグクラウド',
+      yearsAria: '年へ移動',
       gridAria: '写真一覧',
       pick: '写真を選ぶ',
       note: '写真はローカルに保存され、外部には送信されません',
@@ -252,6 +253,7 @@
       add: 'Add',
       tagMenuAria: 'Tags for selected photos',
       tagcloudAria: 'Tags',
+      yearsAria: 'Jump to a year',
       gridAria: 'Photos',
       pick: 'Choose photos',
       note: 'Photos are stored on this device and never uploaded.',
@@ -719,7 +721,7 @@
     return h;
   };
   function render() {
-    if (activeRoom) { renderRoom(); return; }
+    if (activeRoom) { yearIndex.hidden = true; renderRoom(); return; }
     roomBar.hidden = true;
     const frag = document.createDocumentFragment();
     // 年 → 月にまとめる（items は並び順どおり）
@@ -732,11 +734,13 @@
       if (!M || M.k !== m) Y.months.push((M = { k: m, date: gt, list: [] }));
       M.list.push(it.id); Y.n++;
     }
+    renderYearIndex(years);
     const shown = new Set();
     years.forEach((Y, yi) => {
       const yk = 'y' + Y.y, yOpen = isOpen(yk, yi === 0);
       const ysec = document.createElement('section');
       ysec.className = 'year' + (yOpen ? ' open' : '');
+      ysec.dataset.year = Y.y;
       ysec.appendChild(foldHead('h2', 'yhead', yk, yOpen, yearLabel(Y.y), Y.n));
       if (yOpen) {
         Y.months.forEach((M, mi) => {
@@ -799,6 +803,35 @@
     renderRoomBar();
     updateUI();
   }
+  // 年の目次: 年が 2 つ以上あるとき、一覧の上に年を並べる。押すとその年を開いて（月が全部閉じていれば先頭の月も）そこまで送る
+  const yearIndex = $('#years');
+  let yearFirstMonth = new Map();
+  function renderYearIndex(years) {
+    yearIndex.hidden = years.length < 2;
+    yearFirstMonth = new Map(years.map((Y) => [Y.y, Y.months.map((M) => 'm' + M.k)]));
+    if (yearIndex.hidden) { yearIndex.replaceChildren(); return; }
+    yearIndex.replaceChildren(...years.map((Y, yi) => {
+      const b = document.createElement('button');
+      b.className = 'yj';
+      b.dataset.year = Y.y;
+      b.textContent = yearLabel(Y.y);
+      b.classList.toggle('open', isOpen('y' + Y.y, yi === 0));
+      return b;
+    }));
+  }
+  yearIndex.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-year]');
+    if (!b) return;
+    const y = +b.dataset.year, ms = yearFirstMonth.get(y) || [];
+    const first = grid.querySelector('.year');
+    const firstY = first ? +first.dataset.year : NaN;
+    foldOpen.set('y' + y, true);
+    if (ms.length && !ms.some((k, mi) => isOpen(k, y === firstY && mi === 0))) foldOpen.set(ms[0], true);
+    render();
+    const sec = grid.querySelector(`.year[data-year="${y}"]`);
+    // ヘッダーは上に貼り付くので、その下に年の見出しが来るように送る（スクロールするのは body）
+    if (sec) document.body.scrollTo({ top: document.body.scrollTop + sec.getBoundingClientRect().top - $('#bar').getBoundingClientRect().bottom, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
   function reveal(id) {
     const it = items.find((x) => x.id === id);
     if (!it || cells.has(id)) return false;

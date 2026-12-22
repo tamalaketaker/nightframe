@@ -40,7 +40,7 @@ All ornaments are drawn as inline SVG — no image files, no web fonts.
 
 ### Grid
 - Tap **Add** (or **Choose photos**) to import photos (multiple selection; duplicates are skipped)
-- Photos are grouped **by year and month** using the capture date (Exif DateTimeOriginal, or the file date). Tap a year or month to fold or unfold it. Only the top year and its top month start open, so even a large collection stays easy to browse; changing the sort order or tag filter opens the new top. Closing a full-screen photo opens its month
+- Photos are grouped **by year and month** using the capture date (Exif DateTimeOriginal, or the file date). Tap a year or month to fold or unfold it. Only the top year and its top month start open, so even a large collection stays easy to browse; changing the sort order or tag filter opens the new top. Closing a full-screen photo opens its month. When there are photos from two or more years, the years are listed above the grid: tap one to open that year and jump to it
 - Switch the order with the button at the top right: **Oldest → Newest → Added** (remembered on the device). **Added** puts the photos you imported most recently first, grouped by the month you imported them
 - Three thumbnail sizes (larger on iPad; 4 / 3 / 2 columns on iPhone)
 - **Select** mode to delete or tag several photos at once

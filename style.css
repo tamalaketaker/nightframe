@@ -99,6 +99,22 @@ svg { width: 18px; height: 18px; flex: none; }
 #count { color: var(--graphite); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .actions { margin-left: auto; display: flex; align-items: center; gap: 2px; }
 
+/* ================= 年の目次 ================= */
+#years {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  padding: 8px calc(var(--sr) + var(--pad)) 0 calc(var(--sl) + var(--pad));
+}
+.yj {
+  appearance: none; border: 0; background: none; cursor: pointer;
+  color: var(--graphite); font: 600 15px/1.2 var(--sans);
+  padding: 8px 0; min-height: 36px; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.yj.open { color: var(--mat); }
+.yj:focus-visible { outline: 1px solid var(--mat); outline-offset: 3px; }
+
 /* ================= タグクラウド ================= */
 #tagcloud {
   display: flex;
