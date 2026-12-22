@@ -99,6 +99,22 @@ svg { width: 18px; height: 18px; flex: none; }
 #count { color: var(--graphite); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .actions { margin-left: auto; display: flex; align-items: center; gap: 2px; }
 
+/* ================= 年の目次 ================= */
+#years {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  padding: 8px calc(var(--sr) + var(--pad)) 0 calc(var(--sl) + var(--pad));
+}
+.yj {
+  appearance: none; border: 0; background: none; cursor: pointer;
+  color: var(--graphite); font: 600 15px/1.2 var(--sans);
+  padding: 8px 0; min-height: 36px; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.yj.open { color: var(--mat); }
+.yj:focus-visible { outline: 1px solid var(--mat); outline-offset: 3px; }
+
 /* ================= タグクラウド ================= */
 #tagcloud {
   display: flex;
@@ -348,6 +364,71 @@ body.selecting .cell.sel::after { background-image: var(--chk-on); }
 .menuopt:disabled { color: var(--graphite); cursor: default; }
 .menusep { height: 0; margin: 6px 0; border-top: var(--frame) solid var(--line); }
 #moreBtn.on { opacity: .6; }
+#roomMenu {
+  position: fixed;
+  z-index: 30;
+  top: calc(var(--st) + var(--wf) + 60px);
+  right: calc(var(--sr) + var(--pad));
+  min-width: 200px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 6px 0;
+  background: var(--shade);
+  border: var(--frame) solid var(--line);
+  border-radius: 10px;
+}
+#roomMenu .roomnew { color: var(--graphite); }
+
+/* 展示室: 一覧（⋯ メニューから）と、部屋の中の帯 */
+#roomBox {
+  position: fixed;
+  z-index: 31;
+  top: calc(var(--st) + var(--wf) + 60px);
+  right: calc(var(--sr) + var(--pad));
+  width: min(340px, calc(100vw - var(--sl) - var(--sr) - 2 * var(--wf) - 12px));
+  max-height: calc(100dvh - var(--st) - var(--sb) - 2 * var(--wf) - 90px);
+  overflow-y: auto;
+  padding: 16px 18px 12px;
+  background: var(--shade);
+  border: var(--frame) solid var(--line);
+  border-radius: 10px;
+  font-size: 14px;
+}
+#roomBox h2 { margin: 0; font: 600 16px/1.3 var(--sans); }
+#roomBox .lsub { margin: 4px 0 8px; color: var(--graphite); font-size: 12px; line-height: 1.5; }
+#roomBox .llist { list-style: none; margin: 0; padding: 0; }
+#roomBox .llist li { border-top: 1px solid rgba(236, 234, 228, .1); }
+#roomBox .llist li:first-child { border-top: 0; }
+#roomBox .lmore { color: var(--graphite); font-size: 12px; padding: 8px 0; line-height: 1.5; }
+.roomopt { appearance: none; border: 0; background: none; color: var(--mat); font: 500 15px/1.3 var(--sans); width: 100%; display: flex; align-items: baseline; gap: 10px; padding: 11px 0; text-align: left; cursor: pointer; }
+.roomopt span { flex: 1; overflow-wrap: anywhere; }
+.roomopt small { color: var(--graphite); font-size: 12px; font-variant-numeric: tabular-nums; }
+.roomopt:active { opacity: .5; }
+#roomBox .lacts { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+#roombar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 6px calc(var(--sr) + var(--pad)) 0 calc(var(--sl) + var(--pad));
+}
+#roombar[hidden] { display: none; }
+#roombar .roomback { padding-left: 0; color: var(--graphite); }
+#roomName { flex: 1 0 100%; order: 2; margin: 2px 0 0; font: 600 22px/1.25 var(--sans); overflow-wrap: anywhere; }
+#roombar .roomacts { order: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin-left: -10px; }
+#roombar .roomdel { color: var(--alert); }
+#roombar .tagact:disabled { color: var(--graphite); cursor: default; }
+#roombar .taghint { padding: 0 10px; white-space: normal; }
+#roombar .btn.primary { margin-left: 6px; }
+.room { padding-top: 18px; }
+.cell .ord {
+  position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  min-width: 34px; height: 34px; padding: 0 6px; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--wall); border: var(--frame) solid var(--mat); outline: var(--frame) solid var(--mat); outline-offset: 2px;
+  color: var(--mat); font: 600 16px var(--sans); font-variant-numeric: tabular-nums;
+}
+#roombar.ordering ~ #grid .cell:not(:has(.ord)) img { opacity: .55; }
 
 /* バックアップの基準（⋯ メニューから開く） */
 #ledgerBox {
@@ -770,7 +851,7 @@ body.selecting .cell.sel::after { background-image: var(--chk-on); }
   .yhead .fold { font-size: 20px; }
   .mhead .fold { font-size: 15px; }
   body.selecting .cell::after { width: 24px; height: 24px; right: calc(var(--matw) + 2px); bottom: calc(var(--matw) + 2px); }
-  #tagMenu, #moreMenu, #ledgerBox { top: calc(var(--st) + var(--wf) + 50px); right: calc(var(--sr) + var(--wf) + 6px); }
+  #tagMenu, #moreMenu, #ledgerBox, #roomBox, #roomMenu { top: calc(var(--st) + var(--wf) + 50px); right: calc(var(--sr) + var(--wf) + 6px); }
   .slide { padding-top: calc(var(--st) + 62px + var(--fm)); padding-bottom: calc(var(--sb) + 78px + var(--fm)); }
   .btn.round { width: 40px; height: 40px; }
   #vtitle { max-width: calc(100% - 190px); }
@@ -789,6 +870,7 @@ body.selecting .cell.sel::after { background-image: var(--chk-on); }
 }
 /* iPhone の縦: ロゴはカラスだけにしてボタンの場所を空ける（名前はホーム画面とタブに出る） */
 @media (max-width: 440px) {
+  #roomSelBtn span { display: none; }
   #title span { display: none; }
 }
 @media (max-width: 360px) {

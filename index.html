@@ -33,6 +33,7 @@
     <symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></g></symbol>
     <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.5 12.6V4.8c0-.7.6-1.3 1.3-1.3h7.8c.4 0 .7.1.9.4l7 7c.5.5.5 1.3 0 1.8l-7.8 7.8c-.5.5-1.3.5-1.8 0l-7-7c-.3-.2-.4-.5-.4-.9z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="8.3" cy="8.3" r="1.7" fill="currentColor"/></symbol>
     <!-- ロゴ: 額縁にとまり、自分のお宝（光るもの）を飾っているカラス -->
+    <symbol id="i-room" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="5" width="7.5" height="9"/><rect x="13" y="5" width="7.5" height="6"/><path d="M2.5 19.5h19"/></g></symbol>
     <symbol id="crow" viewBox="0 0 64 64">
       <rect x="9" y="35.5" width="46" height="24.5" fill="none" stroke="currentColor" stroke-width="2.4"/>
       <path fill="currentColor" d="M32 40.5C32.6 45.3 33.2 46 38 47.75 33.2 49.5 32.6 50.2 32 55 31.4 50.2 30.8 49.5 26 47.75 30.8 46 31.4 45.3 32 40.5Z"/>
@@ -57,6 +58,7 @@
       <button id="sizeBtn" class="btn icon" data-i18n-aria="sizeAria" aria-label="Change thumbnail size" hidden><svg><use href="#i-grid"/></svg></button>
       <button id="selectBtn" class="btn" hidden>Select</button>
       <button id="tagSelBtn" class="btn" hidden disabled><svg><use href="#i-tag"/></svg><span data-i18n="tag">Tag</span></button>
+      <button id="roomSelBtn" class="btn" hidden disabled><svg><use href="#i-room"/></svg><span>Room</span></button>
       <button id="deleteSelBtn" class="btn danger" hidden disabled><svg><use href="#i-trash"/></svg><span>Delete</span></button>
       <button id="moreBtn" class="btn icon" data-i18n-aria="more" aria-label="More" aria-haspopup="menu"><svg><use href="#i-more"/></svg></button>
       <label class="btn primary" id="addBtn">
@@ -67,6 +69,7 @@
   </header>
 
   <div id="moreMenu" hidden role="menu" data-i18n-aria="more" aria-label="More">
+    <button id="roomsBtn" class="menuopt" role="menuitem" data-i18n="rooms">Rooms</button>
     <button id="ledgerBtn" class="menuopt" role="menuitem" data-i18n="ledger">Backup baseline</button>
     <div class="menusep"></div>
     <button id="exportBtn" class="menuopt" role="menuitem" data-i18n="exportBackup">Export backup</button>
@@ -90,8 +93,30 @@
     <div class="lacts"><button id="ledgerClose" class="btn" data-i18n="close">Close</button></div>
   </div>
 
+  <div id="roomBox" hidden role="dialog" data-i18n-aria="rooms" aria-label="Rooms">
+    <h2 data-i18n="rooms">Rooms</h2>
+    <p class="lsub" data-i18n="roomsSub"></p>
+    <ul id="roomList" class="llist"></ul>
+    <div class="lacts"><button id="roomBoxNew" class="tagact" data-i18n="roomNew">New room</button><button id="roomBoxClose" class="btn" data-i18n="close">Close</button></div>
+  </div>
+  <div id="roomMenu" hidden role="menu" data-i18n-aria="roomMenuAria" aria-label="Choose a room"></div>
+
   <div id="tagMenu" hidden role="menu" data-i18n-aria="tagMenuAria" aria-label="Tags for selected photos"></div>
 
+  <nav id="roombar" hidden data-i18n-aria="rooms" aria-label="Rooms">
+    <button class="tagact roomback" data-room-act="back"><span aria-hidden="true">‹</span><span data-i18n="roomBack">All photos</span></button>
+    <h2 id="roomName"></h2>
+    <div class="roomacts">
+      <button class="tagact" data-room-act="order" data-i18n="roomOrder">Reorder</button>
+      <button class="tagact" data-room-act="rename" data-i18n="roomRename">Rename</button>
+      <button class="tagact roomdel" data-room-act="delete" data-i18n="roomDelete">Delete</button>
+      <span id="roomHint" class="taghint" data-i18n="roomOrderHint" hidden></span>
+      <button class="tagact" data-room-act="cancelOrder" data-i18n="cancel" hidden>Cancel</button>
+      <button class="btn primary" data-room-act="done" data-i18n="roomOrderDone" hidden>Done</button>
+    </div>
+  </nav>
+
+  <nav id="years" hidden data-i18n-aria="yearsAria" aria-label="Jump to a year"></nav>
   <nav id="tagcloud" hidden data-i18n-aria="tagcloudAria" aria-label="Tags"></nav>
 
   <main id="grid" data-i18n-aria="gridAria" aria-label="Photos"></main>

@@ -19,6 +19,33 @@
       filtered: (t, k, n) => `#${t} ${k} / ${n}枚`,
       monthCount: (n) => `${n}枚`,
       noMatch: (t) => `「${t}」のタグが付いた写真はありません`,
+      noMatchCond: '条件に合う写真はありません',
+      rooms: '展示室',
+      roomsSub: '写真を選んで飾り、好きな順に並べる部屋',
+      roomNew: '新しい展示室',
+      roomNamePrompt: '展示室の名前',
+      roomNone: 'まだ展示室がありません。「新しい展示室」で作り、一覧の「選択」で写真を飾ります',
+      roomBack: 'すべての写真',
+      roomOrder: '並べ替え',
+      roomOrderHint: '先頭にしたい順に写真を押す',
+      roomOrderDone: '完了',
+      roomRename: '名前を変更',
+      roomDelete: '削除',
+      roomDelConfirm: (r) => `展示室「${r}」を削除しますか？（写真は消えません）`,
+      roomAdded: (n, r) => `展示室「${r}」に ${n}枚 飾りました`,
+      roomRemoved: (n, r) => `展示室「${r}」から ${n}枚 外しました`,
+      roomSel: '展示室',
+      roomUnsel: '外す',
+      roomEmpty: 'まだ写真がありません。「すべての写真」に戻り、「選択」で写真を選んで「展示室」から飾ります',
+      roomCountHdr: (r, n) => `${r} ${n}枚`,
+      roomOrdered: '並べ替えました',
+      roomMenuAria: '飾る展示室を選ぶ',
+      untagged: 'タグ無し',
+      hasMemo: 'メモあり',
+      matchAll: 'すべて含む',
+      matchAny: 'どれか含む',
+      condCount: (c, k, n) => `${c} ${k} / ${n}枚`,
+      orderAdded: '取り込み順',
       all: 'すべて',
       newTagPrompt: '新しいタグの名前を入力してください（20文字まで）',
       delTagConfirm: (t, n) => `タグ「#${t}」を削除しますか？` + (n ? `\n${n}枚の写真からも外れます。` : ''),
@@ -80,6 +107,7 @@
       add: '追加',
       tagMenuAria: '選択した写真のタグ',
       tagcloudAria: 'タグクラウド',
+      yearsAria: '年へ移動',
       gridAria: '写真一覧',
       pick: '写真を選ぶ',
       note: '写真はローカルに保存され、外部には送信されません',
@@ -138,6 +166,33 @@
       filtered: (t, k, n) => `#${t} ${k} / ${n}`,
       monthCount: (n) => `${n}`,
       noMatch: (t) => `No photos tagged #${t}`,
+      noMatchCond: 'No photos match',
+      rooms: 'Rooms',
+      roomsSub: 'Rooms where you hang the photos you pick, in your own order',
+      roomNew: 'New room',
+      roomNamePrompt: 'Room name',
+      roomNone: 'No rooms yet. Make one with "New room", then hang photos from Select in the grid',
+      roomBack: 'All photos',
+      roomOrder: 'Reorder',
+      roomOrderHint: 'Tap photos in the order you want them first',
+      roomOrderDone: 'Done',
+      roomRename: 'Rename',
+      roomDelete: 'Delete',
+      roomDelConfirm: (r) => `Delete the room "${r}"? (The photos stay.)`,
+      roomAdded: (n, r) => `Hung ${n} ${n === 1 ? 'photo' : 'photos'} in "${r}"`,
+      roomRemoved: (n, r) => `Took ${n} ${n === 1 ? 'photo' : 'photos'} down from "${r}"`,
+      roomSel: 'Room',
+      roomUnsel: 'Take down',
+      roomEmpty: 'No photos yet. Go back to All photos, pick photos with Select, then hang them from Room',
+      roomCountHdr: (r, n) => `${r} ${n}`,
+      roomOrdered: 'Reordered',
+      roomMenuAria: 'Choose a room',
+      untagged: 'No tags',
+      hasMemo: 'With notes',
+      matchAll: 'Match all',
+      matchAny: 'Match any',
+      condCount: (c, k, n) => `${c} ${k} / ${n}`,
+      orderAdded: 'Added',
       all: 'All',
       newTagPrompt: 'Name the new tag (up to 20 characters)',
       delTagConfirm: (t, n) => `Delete the tag #${t}?` + (n ? `\nIt will be removed from ${n} ${n === 1 ? 'photo' : 'photos'}.` : ''),
@@ -198,6 +253,7 @@
       add: 'Add',
       tagMenuAria: 'Tags for selected photos',
       tagcloudAria: 'Tags',
+      yearsAria: 'Jump to a year',
       gridAria: 'Photos',
       pick: 'Choose photos',
       note: 'Photos are stored on this device and never uploaded.',
@@ -266,6 +322,9 @@
   const wideActs = $('#wideActs'); // iPad など広い画面: 言語をヘッダーに直接置く
   const moreMenu = $('#moreMenu');
   const tagSelBtn = $('#tagSelBtn');
+  const roomSelBtn = $('#roomSelBtn');
+  const roomMenu = $('#roomMenu');
+  const roomBar = $('#roombar');
   const tagMenu = $('#tagMenu');
   const selectBtn = $('#selectBtn');
   const deleteSelBtn = $('#deleteSelBtn');
@@ -450,7 +509,8 @@
   const selected = new Set();
 
   // 並び順: 'asc' = 古い順 / 'desc' = 新しい順（端末に記憶）
-  let order = localStorage.getItem('order') === 'desc' ? 'desc' : 'asc';
+  // 'added' = 取り込み順（新しく取り込んだ写真から。年・月も取り込んだ日でまとめる）
+  let order = ['desc', 'added'].includes(localStorage.getItem('order')) ? localStorage.getItem('order') : 'asc';
   // タグ
   // タグの一覧は端末(localStorage)に保存。写真ごとのタグは IndexedDB の meta.tags
   // 初めて使うときはタグなし（自分で作る）
@@ -462,7 +522,9 @@
     return [];
   })();
   const saveTags = () => localStorage.setItem('tagList', JSON.stringify(TAGS));
-  let activeTag = null;       // 絞り込み中のタグ（null = すべて）
+  // 絞り込みの条件。tags: 選んだタグ（any = どれか含む / false = すべて含む）、untagged: タグ無し、memo: メモあり。
+  // 基準に無い写真（newOnly）も重ねられる。何も選ばなければすべて
+  const cond = { tags: [], any: false, untagged: false, memo: false };
   const tagsOf = (id) => (metaById.get(id) && metaById.get(id).tags) || [];
 
   // バックアップの基準: 保存・読み込みしたバックアップに入っている写真と、そのバックアップの履歴。
@@ -520,11 +582,68 @@
     : /Macintosh/.test(navigator.userAgent) ? 'Mac' : /Android/.test(navigator.userAgent) ? 'Android' : 'PC';
   const isNew = (id) => { const m = metaById.get(id); return !!m && !(ledger && ledger.sigs.has(m.sig)); };
   let newOnly = false;        // 基準に無い写真だけを表示中
+  const condOn = () => !!(cond.tags.length || cond.untagged || cond.memo || newOnly);
+  // 展示室: 写真を選んで飾り、好きな順に並べる部屋（localStorage rooms: [{ id, name, sigs, at }]。写真は sig で持つので端末・バックアップをまたいでも同じ）
+  let ROOMS = (() => {
+    try {
+      const v = JSON.parse(localStorage.getItem('rooms') || '[]');
+      if (Array.isArray(v)) return v.filter((r) => r && typeof r.id === 'string' && typeof r.name === 'string')
+        .map((r) => ({ id: r.id, name: r.name.slice(0, 40), sigs: Array.isArray(r.sigs) ? [...new Set(r.sigs.filter((x) => typeof x === 'string' && x))] : [], at: Number(r.at) || 0 }));
+    } catch {}
+    return [];
+  })();
+  const saveRooms = () => { try { localStorage.setItem('rooms', JSON.stringify(ROOMS)); } catch {} };
+  const roomById = (id) => ROOMS.find((r) => r.id === id) || null;
+  let activeRoom = null;      // 表示中の展示室の id（null = すべての写真）
+  let reorder = null;         // 並べ替え中: 押した順の写真の id
+  // 展示室の記録を足し合わせる（バックアップの読み込み）。同じ id なら、無い写真を後ろに足す
+  function mergeRooms(list) {
+    if (!Array.isArray(list)) return 0;
+    let n = 0;
+    for (const r of list) {
+      if (!r || typeof r.id !== 'string' || typeof r.name !== 'string') continue;
+      const sg = Array.isArray(r.sigs) ? r.sigs.filter((x) => typeof x === 'string' && x) : [];
+      const have = roomById(r.id);
+      if (have) { const set = new Set(have.sigs); for (const x of sg) if (!set.has(x)) { have.sigs.push(x); set.add(x); } }
+      else { ROOMS.push({ id: r.id, name: r.name.slice(0, 40), sigs: [...new Set(sg)], at: Number(r.at) || Date.now() }); n++; }
+    }
+    saveRooms();
+    return n;
+  }
+  const clearCond = () => { cond.tags = []; cond.untagged = false; cond.memo = false; newOnly = false; };
+  const matches = (id) => {
+    const tg = tagsOf(id);
+    if (cond.tags.length && !(cond.any ? cond.tags.some((t) => tg.includes(t)) : cond.tags.every((t) => tg.includes(t)))) return false;
+    if (cond.untagged && tg.length) return false;
+    if (cond.memo && !((metaById.get(id) || {}).memo)) return false;
+    if (newOnly && !isNew(id)) return false;
+    return true;
+  };
+  // 条件の短い名前（件数の表示用）
+  const condLabel = () => [
+    cond.tags.length ? cond.tags.map((t) => `#${t}`).join(cond.any ? ' / ' : ' + ') : '',
+    cond.untagged ? T('untagged') : '', cond.memo ? T('hasMemo') : '', newOnly ? T('newOnly') : '',
+  ].filter(Boolean).join(' · ');
+  // 一覧のまとめ方に使う日時: 取り込み順なら取り込んだ日時、ほかは撮影日時
+  const groupTime = (it) => (order === 'added' ? ((metaById.get(it.id) || {}).added || it.date) : it.date);
 
   const sortItems = () => {
-    const dir = order === 'asc' ? 1 : -1;
-    all.sort((a, b) => dir * (a.date - b.date || a.id - b.id));
-    items = (activeTag || newOnly) ? all.filter((x) => (!activeTag || tagsOf(x.id).includes(activeTag)) && (!newOnly || isNew(x.id))) : all.slice();
+    if (activeRoom && !roomById(activeRoom)) { activeRoom = null; reorder = null; }
+    if (activeRoom) {
+      // 展示室: 部屋の並び順のまま（端末に無い写真は飛ばす）
+      const byId = new Map(all.map((x) => [x.id, x]));
+      const bySig = new Map();
+      for (const m of metaById.values()) bySig.set(m.sig, m.id);
+      items = roomById(activeRoom).sigs.map((x) => byId.get(bySig.get(x))).filter(Boolean);
+      ids = items.map((x) => x.id);
+      return;
+    }
+    if (order === 'added') all.sort((a, b) => groupTime(b) - groupTime(a) || b.id - a.id); // 新しく取り込んだ順
+    else {
+      const dir = order === 'asc' ? 1 : -1;
+      all.sort((a, b) => dir * (a.date - b.date || a.id - b.id));
+    }
+    items = condOn() ? all.filter((x) => matches(x.id)) : all.slice();
     ids = items.map((x) => x.id);
   };
 
@@ -602,22 +721,26 @@
     return h;
   };
   function render() {
+    if (activeRoom) { yearIndex.hidden = true; renderRoom(); return; }
+    roomBar.hidden = true;
     const frag = document.createDocumentFragment();
     // 年 → 月にまとめる（items は並び順どおり）
     const years = [];
     for (const it of items) {
-      const d = new Date(it.date), y = d.getFullYear(), m = monthKey(it.date);
+      const gt = groupTime(it), d = new Date(gt), y = d.getFullYear(), m = monthKey(gt);
       let Y = years[years.length - 1];
       if (!Y || Y.y !== y) years.push((Y = { y, months: [], n: 0 }));
       let M = Y.months[Y.months.length - 1];
-      if (!M || M.k !== m) Y.months.push((M = { k: m, date: it.date, list: [] }));
+      if (!M || M.k !== m) Y.months.push((M = { k: m, date: gt, list: [] }));
       M.list.push(it.id); Y.n++;
     }
+    renderYearIndex(years);
     const shown = new Set();
     years.forEach((Y, yi) => {
       const yk = 'y' + Y.y, yOpen = isOpen(yk, yi === 0);
       const ysec = document.createElement('section');
       ysec.className = 'year' + (yOpen ? ' open' : '');
+      ysec.dataset.year = Y.y;
       ysec.appendChild(foldHead('h2', 'yhead', yk, yOpen, yearLabel(Y.y), Y.n));
       if (yOpen) {
         Y.months.forEach((M, mi) => {
@@ -637,10 +760,10 @@
       frag.appendChild(ysec);
     });
     for (const id of [...cells.keys()]) if (!shown.has(id)) removeCell(id);
-    if ((activeTag || newOnly) && !items.length && all.length) {
+    if (condOn() && !items.length && all.length) {
       const p = document.createElement('p');
       p.className = 'nomatch';
-      p.textContent = activeTag ? T('noMatch', activeTag) : T('noNew');
+      p.textContent = (cond.tags.length === 1 && !cond.untagged && !cond.memo && !newOnly) ? T('noMatch', cond.tags[0]) : (newOnly && !cond.tags.length && !cond.untagged && !cond.memo) ? T('noNew') : T('noMatchCond');
       frag.appendChild(p);
     }
     grid.replaceChildren(frag);
@@ -648,11 +771,72 @@
     updateUI();
   }
   // 写真の年と月を開く（全画面から戻ったときなど）。開いていなかったら描き直して true
+  // 展示室の表示: 年・月にまとめず、部屋の順にそのまま並べる
+  function renderRoom() {
+    const frag = document.createDocumentFragment();
+    const sec = document.createElement('section');
+    sec.className = 'room';
+    const tiles = document.createElement('div');
+    tiles.className = 'tiles';
+    const shown = new Set();
+    for (const id of ids) {
+      const cell = cells.get(id) || makeCell(id);
+      const k = reorder ? reorder.indexOf(id) : -1;
+      let o = cell.querySelector('.ord');
+      if (k >= 0) {
+        if (!o) { o = document.createElement('b'); o.className = 'ord'; cell.appendChild(o); }
+        o.textContent = k + 1;
+      } else if (o) o.remove();
+      tiles.appendChild(cell); shown.add(id);
+    }
+    sec.appendChild(tiles);
+    frag.appendChild(sec);
+    for (const id of [...cells.keys()]) if (!shown.has(id)) removeCell(id);
+    if (!ids.length) {
+      const p = document.createElement('p');
+      p.className = 'nomatch';
+      p.textContent = T('roomEmpty');
+      frag.appendChild(p);
+    }
+    grid.replaceChildren(frag);
+    tagCloud.hidden = true;
+    renderRoomBar();
+    updateUI();
+  }
+  // 年の目次: 年が 2 つ以上あるとき、一覧の上に年を並べる。押すとその年を開いて（月が全部閉じていれば先頭の月も）そこまで送る
+  const yearIndex = $('#years');
+  let yearFirstMonth = new Map();
+  function renderYearIndex(years) {
+    yearIndex.hidden = years.length < 2;
+    yearFirstMonth = new Map(years.map((Y) => [Y.y, Y.months.map((M) => 'm' + M.k)]));
+    if (yearIndex.hidden) { yearIndex.replaceChildren(); return; }
+    yearIndex.replaceChildren(...years.map((Y, yi) => {
+      const b = document.createElement('button');
+      b.className = 'yj';
+      b.dataset.year = Y.y;
+      b.textContent = yearLabel(Y.y);
+      b.classList.toggle('open', isOpen('y' + Y.y, yi === 0));
+      return b;
+    }));
+  }
+  yearIndex.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-year]');
+    if (!b) return;
+    const y = +b.dataset.year, ms = yearFirstMonth.get(y) || [];
+    const first = grid.querySelector('.year');
+    const firstY = first ? +first.dataset.year : NaN;
+    foldOpen.set('y' + y, true);
+    if (ms.length && !ms.some((k, mi) => isOpen(k, y === firstY && mi === 0))) foldOpen.set(ms[0], true);
+    render();
+    const sec = grid.querySelector(`.year[data-year="${y}"]`);
+    // ヘッダーは上に貼り付くので、その下に年の見出しが来るように送る（スクロールするのは body）
+    if (sec) document.body.scrollTo({ top: document.body.scrollTop + sec.getBoundingClientRect().top - $('#bar').getBoundingClientRect().bottom, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
   function reveal(id) {
     const it = items.find((x) => x.id === id);
     if (!it || cells.has(id)) return false;
-    foldOpen.set('y' + new Date(it.date).getFullYear(), true);
-    foldOpen.set('m' + monthKey(it.date), true);
+    foldOpen.set('y' + new Date(groupTime(it)).getFullYear(), true);
+    foldOpen.set('m' + monthKey(groupTime(it)), true);
     render();
     return true;
   }
@@ -668,6 +852,7 @@
   let cloudOpen = false; // タグが多いとき、全部を表示中
   const CLOUD_MAX = 10; // これを超えるタグは「ほか N 個を表示」でたたむ
   function renderTagCloud() {
+    if (activeRoom) { tagCloud.hidden = true; return; }
     tagCloud.hidden = all.length === 0; // 写真があれば出す（タグが無いうちは「新しいタグ」だけ）
     if (tagCloud.hidden) return;
     if (!TAGS.length) cloudEdit = false;
@@ -675,35 +860,34 @@
     const c = tagCounts();
     const max = Math.max(1, ...Object.values(c));
     tagCloud.replaceChildren();
-    const mk = (tag, label, n, size) => {
+    const mk = (tag, label, n, size, on = false, act = null) => {
       const b = document.createElement('button');
-      b.className = 'tag' + ((activeTag === tag && !newOnly && !cloudEdit) ? ' on' : '');
+      b.className = 'tag' + (act ? ' tagspec' : '') + (on && !cloudEdit ? ' on' : '');
       if (tag) b.dataset.tag = tag;
+      if (act) b.dataset.act = act;
       b.style.fontSize = `${size}px`;
-      b.innerHTML = '<span></span><small></small>' + (cloudEdit ? '<b class="del"></b>' : '');
+      b.setAttribute('aria-pressed', on && !cloudEdit ? 'true' : 'false');
+      b.innerHTML = '<span></span><small></small>' + (cloudEdit && tag ? '<b class="del"></b>' : '');
       b.firstChild.textContent = label;
       b.children[1].textContent = n;
-      if (cloudEdit) b.lastChild.textContent = T('del');
+      if (cloudEdit && tag) b.lastChild.textContent = T('del');
       tagCloud.appendChild(b);
     };
-    if (newOnly && !cloudEdit) {
-      // 基準に無い写真を表示中。押すと解除
-      const b = document.createElement('button');
-      b.className = 'tag on';
-      b.dataset.act = 'clearNew';
-      b.style.fontSize = '14px';
-      b.innerHTML = '<span></span><small></small>';
-      b.firstChild.textContent = T('newOnly');
-      b.lastChild.textContent = all.filter((x) => isNew(x.id)).length;
-      tagCloud.appendChild(b);
+    if (!cloudEdit) {
+      // すべて・タグ無し・メモあり・基準に無い写真（条件として重ねられる）
+      mk(null, T('all'), all.length, 14, !condOn(), 'all');
+      if (TAGS.length) mk(null, T('untagged'), all.filter((x) => !tagsOf(x.id).length).length, 13, cond.untagged, 'untagged');
+      const nMemo = all.filter((x) => (metaById.get(x.id) || {}).memo).length;
+      if (nMemo || cond.memo) mk(null, T('hasMemo'), nMemo, 13, cond.memo, 'memo');
+      const nNew = (ledger && ledger.sigs.size) ? all.filter((x) => isNew(x.id)).length : 0;
+      if (nNew || newOnly) mk(null, T('newOnly'), nNew, 13, newOnly, 'newOnly');
     }
-    if (TAGS.length && !cloudEdit) mk(null, T('all'), all.length, 14);
     // 枚数が多いタグほど大きく表示
     // タグが多いときは最初の 10 個だけ（絞り込み中のタグは必ず出す）。編集中は全部
     const fold = !cloudEdit && !cloudOpen && TAGS.length > CLOUD_MAX;
     let shown = fold ? TAGS.slice(0, CLOUD_MAX) : TAGS;
-    if (fold && activeTag && !shown.includes(activeTag)) shown = [...shown, activeTag];
-    for (const t of shown) mk(t, `#${t}`, c[t], Math.round(13 + 9 * (c[t] / max)));
+    if (fold) shown = [...shown, ...cond.tags.filter((t) => !shown.includes(t))];
+    for (const t of shown) mk(t, `#${t}`, c[t], Math.round(13 + 9 * (c[t] / max)), cond.tags.includes(t));
     const act = (name, label, icon) => {
       const b = document.createElement('button');
       b.className = 'tag tagact2';
@@ -712,6 +896,7 @@
       b.lastChild.textContent = label;
       tagCloud.appendChild(b);
     };
+    if (!cloudEdit && cond.tags.length > 1) act('anyAll', T(cond.any ? 'matchAny' : 'matchAll'));
     if (!cloudEdit && TAGS.length > CLOUD_MAX) {
       if (fold) act('more', T('moreTags', TAGS.length - shown.length));
       else act('less', T('lessTags'));
@@ -748,13 +933,13 @@
       renderTagCloud();
       return;
     }
-    if (a === 'clearNew') {
-      newOnly = false;
-      sortItems(); resetFold(); render();
-      return;
-    }
-    activeTag = (t && (activeTag !== t || newOnly)) ? t : null;
-    newOnly = false;
+    if (a === 'all') clearCond();
+    else if (a === 'untagged') { cond.untagged = !cond.untagged; if (cond.untagged) cond.tags = []; }
+    else if (a === 'memo') cond.memo = !cond.memo;
+    else if (a === 'newOnly') newOnly = !newOnly;
+    else if (a === 'anyAll') cond.any = !cond.any;
+    else if (t) { cond.tags = cond.tags.includes(t) ? cond.tags.filter((x) => x !== t) : [...cond.tags, t]; cond.untagged = false; }
+    else return;
     sortItems();
     resetFold();
     render();
@@ -799,7 +984,7 @@
       m.tags = TAGS.filter((x) => tags.has(x));
       await putMeta(m).catch(() => {});
     }
-    if (activeTag === t) activeTag = name;
+    cond.tags = [...new Set(cond.tags.map((x) => (x === t ? name : x)))];
     sortItems();
     render();
     if (!viewer.hidden) renderViewerTags();
@@ -815,7 +1000,7 @@
     await setTag(using, t, false);
     TAGS = TAGS.filter((x) => x !== t);
     saveTags();
-    if (activeTag === t) activeTag = null;
+    cond.tags = cond.tags.filter((x) => x !== t);
     sortItems();
     render();
     if (!viewer.hidden) renderViewerTags();
@@ -918,11 +1103,15 @@
 
   function updateUI() {
     const n = all.length;
-    countEl.textContent = !n ? T('stored') : activeTag ? T('filtered', activeTag, ids.length, n) : newOnly ? T('filteredNew', ids.length, n) : T('photos', n);
+    countEl.textContent = !n ? T('stored') : activeRoom ? T('roomCountHdr', (roomById(activeRoom) || {}).name || '', ids.length) : condOn() ? T('condCount', condLabel(), ids.length, n) : T('photos', n);
     empty.hidden = n > 0;
     selectBtn.hidden = n === 0;
     sizeBtn.hidden = n === 0 || selecting;
-    sortBtn.hidden = n === 0 || selecting;
+    sortBtn.hidden = n === 0 || selecting || !!activeRoom;
+    roomSelBtn.hidden = !selecting;
+    roomSelBtn.disabled = selected.size === 0;
+    roomSelBtn.lastChild.textContent = T(activeRoom ? 'roomUnsel' : 'roomSel');
+    if (!selecting || !selected.size) roomMenu.hidden = true;
     tagSelBtn.hidden = !selecting;
     tagSelBtn.disabled = selected.size === 0;
     if (!selecting || !selected.size) tagMenu.hidden = true;
@@ -941,6 +1130,11 @@
     const cell = e.target.closest('.cell');
     if (!cell) return;
     const id = +cell.dataset.id;
+    if (reorder) {
+      reorder = reorder.includes(id) ? reorder.filter((x) => x !== id) : [...reorder, id];
+      renderRoom();
+      return;
+    }
     if (selecting) {
       if (selected.has(id)) { selected.delete(id); cell.classList.remove('sel'); }
       else { selected.add(id); cell.classList.add('sel'); }
@@ -967,12 +1161,12 @@
 
   // 並び順切替
   const applyOrderLabel = () => {
-    sortBtn.lastChild.textContent = T(order);
-    sortBtn.classList.toggle('desc', order === 'desc');
+    sortBtn.lastChild.textContent = T(order === 'added' ? 'orderAdded' : order);
+    sortBtn.classList.toggle('desc', order !== 'asc');
   };
   applyOrderLabel();
   sortBtn.addEventListener('click', () => {
-    order = order === 'asc' ? 'desc' : 'asc';
+    order = order === 'asc' ? 'desc' : order === 'desc' ? 'added' : 'asc';
     localStorage.setItem('order', order);
     applyOrderLabel();
     sortItems();
@@ -983,6 +1177,7 @@
 
   /* ================= 選択・削除 ================= */
   function toggleSelect(on = !selecting) {
+    if (on && reorder) { reorder = null; renderRoom(); }
     selecting = on;
     document.body.classList.toggle('selecting', on);
     selectBtn.textContent = T(on ? 'cancel' : 'select');
@@ -1041,7 +1236,7 @@
     const allHave = sel.every((id) => tagsOf(id).includes(t));
     const on = forceOn ?? !allHave; // 全部に付いていれば外す、そうでなければ付ける
     await setTag(sel, t, on);
-    if (activeTag) { sortItems(); render(); } else renderTagCloud();
+    if (condOn()) { sortItems(); render(); } else renderTagCloud();
     showToast(STR[lang].tagged(sel.length, t, on));
     hideToast(1600);
   }, renderTagMenu));
@@ -1474,7 +1669,7 @@
     flushMemo();
     viewer.hidden = true;
     // 絞り込み中にタグを変えた場合は、閉じたときに一覧へ反映
-    if (tagsChanged && activeTag) { sortItems(); render(); }
+    if (tagsChanged && condOn()) { sortItems(); render(); }
     tagsChanged = false;
     document.body.classList.remove('noscroll');
     resetZoom();
@@ -2007,6 +2202,7 @@
       mergeInto(next, [self], saved);
       manifest.ledger = { self: self.id, backups: next.backups, photos: ledgerPhotos(next) };
       manifest.baseline = [...next.sigs]; // 以前の版（sig の一覧だけ読む）向け
+      if (ROOMS.length) manifest.rooms = ROOMS; // 展示室（任意項目）
       entries.unshift({ name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(manifest, null, 1)) });
       const per = new Map(); // ZIP の項目番号 → 写真の番号（進み具合の表示用）
       let k = 0;
@@ -2297,6 +2493,7 @@
         done++; tick();
       }
       saveTags();
+      mergeRooms(manifest.rooms);
       addToLedger([...(L && Array.isArray(L.backups) ? L.backups : []), selfRec], [...(L && Array.isArray(L.photos) ? L.photos : []), ...inBackup]);
       sortItems();
       render();
@@ -2422,14 +2619,164 @@
   $('#ledgerShow').addEventListener('click', () => {
     setLedger(false);
     if (selecting) return;
+    clearCond();
     newOnly = true;
-    activeTag = null;
     sortItems(); resetFold(); render();
     document.body.scrollTo({ top: 0 });
   });
   document.addEventListener('click', (e) => {
     if (ledgerBox.hidden) return;
     if (!e.composedPath().includes(ledgerBox)) setLedger(false);
+  });
+
+  /* ---- 展示室 ---- */
+  const askRoomName = (now = '') => {
+    const v = prompt(T('roomNamePrompt'), now);
+    const name = v == null ? '' : v.replace(/\s+/g, ' ').trim().slice(0, 40);
+    return name || null;
+  };
+  function newRoom() {
+    const name = askRoomName();
+    if (!name) return null;
+    const r = { id: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name, sigs: [], at: Date.now() };
+    ROOMS.push(r);
+    saveRooms();
+    return r;
+  }
+  function enterRoom(id) {
+    if (selecting) toggleSelect(false);
+    activeRoom = id;
+    reorder = null;
+    sortItems();
+    render();
+    document.body.scrollTo({ top: 0 });
+  }
+  function renderRoomBar() {
+    const r = roomById(activeRoom);
+    roomBar.hidden = !r;
+    if (!r) return;
+    roomBar.classList.toggle('ordering', !!reorder);
+    $('#roomName').textContent = r.name;
+    $('#roomHint').hidden = !reorder;
+    for (const b of roomBar.querySelectorAll('[data-room-act]')) {
+      const a = b.dataset.roomAct;
+      b.hidden = reorder ? !['done', 'cancelOrder'].includes(a) : ['done', 'cancelOrder'].includes(a);
+      if (a === 'order') b.disabled = ids.length < 2 || selecting;
+    }
+  }
+  roomBar.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-room-act]');
+    if (!b) return;
+    const a = b.dataset.roomAct, r = roomById(activeRoom);
+    if (a === 'back') { activeRoom = null; reorder = null; sortItems(); render(); document.body.scrollTo({ top: 0 }); return; }
+    if (!r) return;
+    if (a === 'order') { if (selecting) return; reorder = []; renderRoom(); return; }
+    if (a === 'cancelOrder') { reorder = null; renderRoom(); return; }
+    if (a === 'done') {
+      // 押した写真を押した順に先頭へ。ほかは今の順のまま後ろに
+      const sigOf = (id) => (metaById.get(id) || {}).sig;
+      const first = reorder.map(sigOf).filter(Boolean);
+      const set = new Set(first);
+      r.sigs = [...first, ...r.sigs.filter((x) => !set.has(x))];
+      saveRooms();
+      const moved = reorder.length;
+      reorder = null;
+      sortItems(); renderRoom();
+      if (moved) { showToast(T('roomOrdered')); hideToast(1600); }
+      return;
+    }
+    if (a === 'rename') { const name = askRoomName(r.name); if (name) { r.name = name; saveRooms(); renderRoom(); } return; }
+    if (a === 'delete') {
+      if (!confirm(T('roomDelConfirm', r.name))) return;
+      ROOMS = ROOMS.filter((x) => x.id !== r.id);
+      saveRooms();
+      activeRoom = null; reorder = null;
+      sortItems(); render();
+    }
+  });
+  // 展示室の一覧（⋯ メニューから開く）
+  const roomBox = $('#roomBox');
+  function renderRoomBox() {
+    const list = $('#roomList');
+    list.replaceChildren();
+    const bySig = new Set([...metaById.values()].map((m) => m.sig));
+    if (!ROOMS.length) {
+      const li = document.createElement('li');
+      li.className = 'lmore';
+      li.textContent = T('roomNone');
+      list.appendChild(li);
+    }
+    for (const r of ROOMS) {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.className = 'roomopt';
+      b.dataset.room = r.id;
+      b.innerHTML = '<span></span><small></small>';
+      b.firstChild.textContent = r.name;
+      b.lastChild.textContent = T('monthCount', r.sigs.filter((x) => bySig.has(x)).length);
+      li.appendChild(b);
+      list.appendChild(li);
+    }
+  }
+  function setRoomBox(open) { roomBox.hidden = !open; if (open) renderRoomBox(); }
+  $('#roomsBtn').addEventListener('click', (e) => { e.stopPropagation(); setMoreMenu(false); setRoomBox(true); });
+  $('#roomBoxClose').addEventListener('click', () => setRoomBox(false));
+  $('#roomBoxNew').addEventListener('click', () => { const r = newRoom(); if (r) { setRoomBox(false); enterRoom(r.id); } });
+  $('#roomList').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-room]');
+    if (!b) return;
+    setRoomBox(false);
+    enterRoom(b.dataset.room);
+  });
+  document.addEventListener('click', (e) => {
+    if (!roomBox.hidden && !e.composedPath().includes(roomBox)) setRoomBox(false);
+    if (!roomMenu.hidden && !e.composedPath().some((n) => n === roomMenu || n === roomSelBtn)) roomMenu.hidden = true;
+  });
+  // 選択した写真を展示室に飾る（展示室の中では外す）
+  function hangSelected(r) {
+    const add = [...selected].map((id) => (metaById.get(id) || {}).sig).filter((x) => x && !r.sigs.includes(x));
+    r.sigs.push(...add);
+    saveRooms();
+    showToast(T('roomAdded', selected.size, r.name)); hideToast(2000);
+    toggleSelect(false);
+  }
+  function renderRoomMenu() {
+    roomMenu.replaceChildren();
+    for (const r of ROOMS) {
+      const b = document.createElement('button');
+      b.className = 'menuopt';
+      b.dataset.room = r.id;
+      b.textContent = r.name;
+      roomMenu.appendChild(b);
+    }
+    const b = document.createElement('button');
+    b.className = 'menuopt roomnew';
+    b.dataset.room = '';
+    b.textContent = '＋ ' + T('roomNew');
+    roomMenu.appendChild(b);
+  }
+  roomSelBtn.addEventListener('click', () => {
+    if (!selected.size) return;
+    if (activeRoom) {
+      const r = roomById(activeRoom);
+      const del = new Set([...selected].map((id) => (metaById.get(id) || {}).sig));
+      const n = selected.size;
+      r.sigs = r.sigs.filter((x) => !del.has(x));
+      saveRooms();
+      toggleSelect(false);
+      sortItems(); renderRoom();
+      showToast(T('roomRemoved', n, r.name)); hideToast(2000);
+      return;
+    }
+    roomMenu.hidden = !roomMenu.hidden;
+    if (!roomMenu.hidden) renderRoomMenu();
+  });
+  roomMenu.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-room]');
+    if (!b) return;
+    roomMenu.hidden = true;
+    const r = b.dataset.room ? roomById(b.dataset.room) : newRoom();
+    if (r) hangSelected(r);
   });
 
   // 確認用（コンソールから ZIP64 の書き出しを試す）

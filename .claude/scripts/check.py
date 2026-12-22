@@ -377,13 +377,13 @@ def ledger_devices(p, files):
     if ph.evaluate("document.documentElement.scrollWidth > innerWidth"): problems.append('iPhone: panel overflows')
     ph.click('#ledgerShow'); ph.wait_for_timeout(500)
     if ph.locator('.cell').count() != 2: problems.append(f"Show: grid has {ph.locator('.cell').count()} photos (expected 2)")
-    if not ph.locator('#tagcloud .tag[data-act="clearNew"]').count(): problems.append('Show: no chip to clear the filter')
+    if not ph.locator('#tagcloud .tag.on[data-act="newOnly"]').count(): problems.append('Show: no chip to clear the filter')
     ph.screenshot(path=f'{OUT}/ledger-1-iphone-filtered.png')
     new = os.path.join(OUT, 'ledger-iphone-new.gallerybackup')
     export(ph, '#exportNewBtn', new)
     ph.wait_for_timeout(500)
     if ph.locator('.cell').count() != 0: problems.append('after saving, the "not in baseline" view should be empty')
-    ph.click('#tagcloud .tag[data-act="clearNew"]'); ph.wait_for_timeout(500)
+    ph.click('#tagcloud .tag[data-act="newOnly"]'); ph.wait_for_timeout(500)
     if ph.locator('.cell').count() < 3: problems.append('clearing the filter did not bring the photos back')
     with zipfile.ZipFile(new) as z:
         man = json.loads(z.read('manifest.json'))
@@ -438,6 +438,149 @@ def ledger_devices(p, files):
     page.reload(); page.wait_for_load_state('networkidle'); page.wait_for_timeout(1000)
     on, label = new_label(page)
     if not on or '(1)' not in label: problems.append(f'migration from lastBackup: {label!r}')
+    ctx.close()
+    problems += [f'Console errors: {e}' for e in errors]
+    return problems
+
+
+def list_filters(p, files):
+    """Filter conditions: tags combine (match all / match any), "No tags" and "With notes" chips, "All" clears;
+    sort cycles Oldest -> Newest -> Added (newest imported first)"""
+    problems = []
+    ctx, page = new_ctx(p, 'iPhone 16 Pro')
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(URL); page.wait_for_load_state('networkidle')
+    page.set_input_files('#fileInput', files[:4])
+    page.wait_for_function("document.querySelectorAll('.cell').length >= 4", timeout=30000)
+    page.wait_for_timeout(800)
+    # tags: photo 1 = 花, 2 = 花 + 鳥, 3 = 鳥, 4 = none with a note
+    page.evaluate("""async () => {
+      const d = await new Promise(r => { const q = indexedDB.open('gallery'); q.onsuccess = () => r(q.result); });
+      const all = await new Promise(r => { const q = d.transaction('meta').objectStore('meta').getAll(); q.onsuccess = () => r(q.result); });
+      all.sort((a, b) => a.id - b.id);
+      const set = [['花'], ['花', '鳥'], ['鳥'], []];
+      const t = d.transaction('meta', 'readwrite');
+      all.forEach((m, i) => { m.tags = set[i]; if (i === 3) m.memo = 'note'; t.objectStore('meta').put(m); });
+      await new Promise(r => { t.oncomplete = r; });
+      localStorage.setItem('tagList', JSON.stringify(['花', '鳥']));
+    }""")
+    page.reload(); page.wait_for_load_state('networkidle'); page.wait_for_timeout(1200)
+    n = lambda: page.locator('#grid .cell').count()
+    page.click('#tagcloud .tag[data-tag="花"]'); page.wait_for_timeout(300)
+    if n() != 2: problems.append(f'#花: {n()} (expected 2)')
+    page.click('#tagcloud .tag[data-tag="鳥"]'); page.wait_for_timeout(300)
+    if n() != 1: problems.append(f'#花 + #鳥 (all): {n()} (expected 1)')
+    page.click('#tagcloud [data-act="anyAll"]'); page.wait_for_timeout(300)
+    if n() != 3: problems.append(f'#花 / #鳥 (any): {n()} (expected 3)')
+    page.screenshot(path=f'{OUT}/filter-0-any.png')
+    page.click('#tagcloud [data-act="untagged"]'); page.wait_for_timeout(300)
+    if n() != 1 or page.locator('#tagcloud .tag.on[data-tag]').count(): problems.append(f'No tags: {n()} (expected 1, tags cleared)')
+    page.click('#tagcloud [data-act="memo"]'); page.wait_for_timeout(300)
+    if n() != 1: problems.append(f'No tags + With notes: {n()} (expected 1)')
+    page.click('#tagcloud [data-act="untagged"]'); page.click('#tagcloud .tag[data-tag="花"]'); page.wait_for_timeout(300)
+    if n() != 0 or not page.locator('#grid .nomatch').count(): problems.append(f'#花 + With notes: {n()} (expected 0 and a message)')
+    page.click('#tagcloud [data-act="all"]'); page.wait_for_timeout(300)
+    if n() != 4 or page.locator('#tagcloud .tag.on').count() != 1: problems.append('All does not clear the conditions')
+    if page.evaluate("document.documentElement.scrollWidth > innerWidth"): problems.append('tag cloud overflows')
+    # sort: Oldest -> Newest -> Added
+    seen = []
+    for _ in range(3):
+        page.click('#sortBtn'); page.wait_for_timeout(300)
+        seen.append(page.evaluate("localStorage.getItem('order')"))
+    if sorted(seen) != ['added', 'asc', 'desc']: problems.append(f'sort cycle: {seen}')
+    while page.evaluate("localStorage.getItem('order')") != 'added':
+        page.click('#sortBtn'); page.wait_for_timeout(300)
+    if (page.text_content('#sortBtn') or '').strip() != 'Added': problems.append(f"sort label: {page.text_content('#sortBtn')!r}")
+    page.screenshot(path=f'{OUT}/filter-1-added.png')
+    ctx.close()
+    problems += [f'Console errors: {e}' for e in errors]
+    return problems
+
+
+def rooms(p, files):
+    """Rooms: hang selected photos in a new room, open it from the ⋯ menu, reorder by tapping, take one down,
+    carry the room through a backup, rename and delete it; the select-mode header fits on iPhone SE"""
+    problems = []
+    errors = []
+    ctx, page = new_ctx(p, 'iPad Pro 13 (M4) landscape')
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(URL); page.wait_for_load_state('networkidle')
+    page.set_input_files('#fileInput', files[:4])
+    page.wait_for_function("document.querySelectorAll('.cell').length >= 4", timeout=30000)
+    page.wait_for_timeout(800)
+    cid = lambda: page.evaluate("[...document.querySelectorAll('#grid .cell')].map(c => +c.dataset.id)")
+    grid_ids = cid()
+    page.click('#selectBtn')
+    for i in range(3): page.locator('#grid .cell').nth(i).click()
+    page.click('#roomSelBtn'); page.wait_for_selector('#roomMenu:not([hidden])')
+    page.once('dialog', lambda d: d.accept('春'))
+    page.click('#roomMenu .roomnew'); page.wait_for_timeout(400)
+    if '春' not in (page.text_content('#toastText') or ''): problems.append(f"hang toast: {page.text_content('#toastText')!r}")
+    page.click('#moreBtn'); page.click('#roomsBtn'); page.wait_for_selector('#roomBox:not([hidden])')
+    page.screenshot(path=f'{OUT}/room-0-list.png')
+    rows = page.locator('#roomList .roomopt').all_text_contents()
+    if len(rows) != 1 or '春' not in rows[0] or '3' not in rows[0]: problems.append(f'room list: {rows}')
+    page.click('#roomList .roomopt'); page.wait_for_timeout(400)
+    inroom = cid()
+    if inroom != grid_ids[:3]: problems.append(f'room shows {inroom} (expected {grid_ids[:3]})')
+    if not page.is_visible('#roombar') or page.is_visible('#tagcloud') or page.is_visible('#sortBtn'): problems.append('room view: bar / tag cloud / sort button state wrong')
+    # reorder: tap the 3rd then the 1st
+    page.click('[data-room-act="order"]'); page.wait_for_timeout(200)
+    page.locator('#grid .cell').nth(2).click(); page.locator('#grid .cell').nth(0).click(); page.wait_for_timeout(200)
+    page.screenshot(path=f'{OUT}/room-1-reorder.png')
+    page.click('[data-room-act="done"]'); page.wait_for_timeout(300)
+    want = [inroom[2], inroom[0], inroom[1]]
+    if cid() != want: problems.append(f'after reorder: {cid()} (expected {want})')
+    page.reload(); page.wait_for_load_state('networkidle'); page.wait_for_timeout(800)
+    page.click('#moreBtn'); page.click('#roomsBtn'); page.click('#roomList .roomopt'); page.wait_for_timeout(400)
+    if cid() != want: problems.append(f'order not kept after reload: {cid()}')
+    # take the first one down
+    page.click('#selectBtn'); page.locator('#grid .cell').first.click(); page.click('#roomSelBtn'); page.wait_for_timeout(400)
+    if cid() != want[1:]: problems.append(f'after taking down: {cid()} (expected {want[1:]})')
+    page.screenshot(path=f'{OUT}/room-2-room.png')
+    if page.evaluate("document.documentElement.scrollWidth > innerWidth"): problems.append('room view overflows')
+    # backup carries the room
+    page.click('[data-room-act="back"]'); page.wait_for_timeout(300)
+    if page.locator('#grid .cell').count() != 4: problems.append('back to all photos does not show all')
+    page.click('#moreBtn'); page.click('#exportBtn')
+    page.wait_for_selector('#toastActs:not([hidden])', timeout=30000)
+    path = os.path.join(OUT, 'room.gallerybackup')
+    with page.expect_download() as dl:
+        page.click('#toastOk')
+    dl.value.save_as(path)
+    with zipfile.ZipFile(path) as z:
+        man = json.loads(z.read('manifest.json'))
+        if [len(r['sigs']) for r in man.get('rooms') or []] != [2]: problems.append(f"manifest rooms: {man.get('rooms')}")
+    # rename, then delete
+    page.click('#moreBtn'); page.click('#roomsBtn'); page.click('#roomList .roomopt'); page.wait_for_timeout(300)
+    page.once('dialog', lambda d: d.accept('春の庭'))
+    page.click('[data-room-act="rename"]'); page.wait_for_timeout(300)
+    if page.text_content('#roomName') != '春の庭': problems.append(f"rename: {page.text_content('#roomName')!r}")
+    page.once('dialog', lambda d: d.accept())
+    page.click('[data-room-act="delete"]'); page.wait_for_timeout(300)
+    if page.is_visible('#roombar') or page.locator('#grid .cell').count() != 4: problems.append('delete room: not back to all photos')
+    if page.evaluate("JSON.parse(localStorage.getItem('rooms')).length") != 0: problems.append('room not deleted')
+    ctx.close()
+    # a new device imports the backup: the room comes with it
+    ctx, page = new_ctx(p, 'iPhone SE')
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(URL); page.wait_for_load_state('networkidle')
+    page.set_input_files('#empty .backupInput', path)
+    page.wait_for_function("document.querySelectorAll('.cell').length >= 4", timeout=30000); page.wait_for_timeout(1500)
+    page.click('#moreBtn'); page.click('#roomsBtn'); page.wait_for_selector('#roomBox:not([hidden])')
+    rows = page.locator('#roomList .roomopt').all_text_contents()
+    if len(rows) != 1 or '2' not in rows[0]: problems.append(f'imported room: {rows}')
+    page.click('#roomList .roomopt'); page.wait_for_timeout(400)
+    if page.locator('#grid .cell').count() != 2: problems.append('imported room does not show 2 photos')
+    page.screenshot(path=f'{OUT}/room-3-se.png')
+    page.click('#selectBtn'); page.locator('#grid .cell').first.click(); page.wait_for_timeout(200)
+    hdr = page.evaluate("""(() => { const r = [...document.querySelectorAll('#bar .btn')].filter(b => b.offsetParent).map(b => b.getBoundingClientRect());
+      for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) { const a = r[i], b = r[j];
+        if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) return true; }
+      return document.documentElement.scrollWidth > innerWidth; })()""")
+    if hdr: problems.append('iPhone SE: select-mode header buttons overlap or overflow')
+    page.screenshot(path=f'{OUT}/room-4-se-select.png')
     ctx.close()
     problems += [f'Console errors: {e}' for e in errors]
     return problems
@@ -656,7 +799,7 @@ def check(p, name, files):
     if page.evaluate('document.documentElement.lang') != 'en': problems.append('再読み込みで言語設定が戻った')
     overflow('英語で再読み込み')
     switch_lang(page); page.wait_for_timeout(300)
-    if page.text_content('#sortBtn').strip() not in ('古い順', '新しい順'): problems.append('日本語に戻らない')
+    if page.text_content('#sortBtn').strip() not in ('古い順', '新しい順', '取り込み順'): problems.append('日本語に戻らない')
 
     problems += [f'コンソールエラー: {e}' for e in errors]
     ctx.close()
@@ -689,13 +832,28 @@ def year_month_fold(p):
     page.click('[data-fold="y2025"]'); page.click('[data-fold="m202511"]'); page.wait_for_timeout(200)
     if 'm202511+' not in page.evaluate(st) or 'cells=3' not in page.evaluate(st): problems.append(f'Opening a year and month: {page.evaluate(st)}')
     page.screenshot(path=f'{OUT}/fold-1-open.png')
-    page.click('#sortBtn'); page.wait_for_timeout(300)
+    while page.evaluate("localStorage.getItem('order')") != 'asc':
+        page.click('#sortBtn'); page.wait_for_timeout(300)
     want = 'y2024+ m202406+ y2025- y2026- cells=2'
     if page.evaluate(st) != want: problems.append(f'Oldest first: {page.evaluate(st)} (expected {want})')
     page.locator('#grid .cell').first.click(); page.wait_for_timeout(500)
-    for _ in range(3): page.keyboard.press('ArrowRight'); page.wait_for_timeout(450)
+    for _ in range(3): page.keyboard.press('ArrowRight'); page.wait_for_timeout(800)
     page.keyboard.press('Escape'); page.wait_for_timeout(500)
     if 'm202511+' not in page.evaluate(st): problems.append(f'Closing the viewer does not open the month of the photo: {page.evaluate(st)}')
+    # year index: every year as a button, the open ones lit; a tap opens that year (and its top month) and scrolls to it
+    yj = page.locator('#years .yj').all_text_contents()
+    if yj != ['2024', '2025', '2026'] or not page.is_visible('#years'): problems.append(f'Year index: {yj}')
+    page.click('#years [data-year="2026"]'); page.wait_for_timeout(900)
+    if 'y2026+ m202607+' not in page.evaluate(st): problems.append(f'Year index tap does not open the year: {page.evaluate(st)}')
+    top = page.evaluate("document.querySelector('.year[data-year=\"2026\"]').getBoundingClientRect().top - document.querySelector('#bar').getBoundingClientRect().bottom")
+    at_end = page.evaluate("document.body.scrollTop + document.body.clientHeight >= document.body.scrollHeight - 2 && document.body.scrollTop > 0")
+    if not (-2 <= top <= 40 or at_end): problems.append(f'Year index tap does not scroll to the year (offset {top:.0f}px)')
+    if page.locator('#years .yj.open').count() != 3: problems.append('Year index does not light the open years')
+    page.screenshot(path=f'{OUT}/years-0-ipad.png')
+    page.set_viewport_size({'width': 320, 'height': 568}); page.wait_for_timeout(300)
+    if page.evaluate("document.documentElement.scrollWidth > innerWidth"): problems.append('Year index overflows at 320px')
+    page.evaluate("document.body.scrollTo(0, 0)"); page.wait_for_timeout(200)
+    page.screenshot(path=f'{OUT}/years-1-320.png')
     if errors: problems.append('Console errors: ' + ' / '.join(errors))
     ctx.close()
     return problems
@@ -749,6 +907,14 @@ def main():
         failed |= bool(probs)
         probs = ledger_devices(p, files)
         print(('NG ' if probs else 'OK ') + 'バックアップの基準（2台）')
+        for x in probs: print('   - ' + x)
+        failed |= bool(probs)
+        probs = list_filters(p, files)
+        print(('NG ' if probs else 'OK ') + '絞り込みの条件と並び順')
+        for x in probs: print('   - ' + x)
+        failed |= bool(probs)
+        probs = rooms(p, files)
+        print(('NG ' if probs else 'OK ') + '展示室')
         for x in probs: print('   - ' + x)
         failed |= bool(probs)
         probs = rotation(p, files)
