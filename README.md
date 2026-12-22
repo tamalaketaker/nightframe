@@ -41,10 +41,10 @@ All ornaments are drawn as inline SVG — no image files, no web fonts.
 ### Grid
 - Tap **Add** (or **Choose photos**) to import photos (multiple selection; duplicates are skipped)
 - Photos are grouped **by year and month** using the capture date (Exif DateTimeOriginal, or the file date). Tap a year or month to fold or unfold it. Only the top year and its top month start open, so even a large collection stays easy to browse; changing the sort order or tag filter opens the new top. Closing a full-screen photo opens its month
-- Toggle **Oldest ⇔ Newest** with the button at the top right (remembered on the device)
+- Switch the order with the button at the top right: **Oldest → Newest → Added** (remembered on the device). **Added** puts the photos you imported most recently first, grouped by the month you imported them
 - Three thumbnail sizes (larger on iPad; 4 / 3 / 2 columns on iPhone)
 - **Select** mode to delete or tag several photos at once
-- Filter by tag with the tag cloud (with more than 10 tags, the first 10 are shown — tap **Show N more** to see them all)
+- Filter with the tag cloud. Tap several tags to combine them (**Match all** / **Match any** switches how), and add **No tags**, **With notes** or **Not in the baseline** on top. **All** clears the filter. With more than 10 tags, the first 10 are shown — tap **Show N more** to see them all
 - Manage tags right from the grid: **＋ New tag** at the end of the tag cloud creates one, and **Edit** lets you rename a tag (tap its name) or delete it (**Delete**). Renaming to an existing name merges the two. Add tags to photos with **Select** → **Tag**
 - Thumbnails load lazily, and ones far off-screen are released from memory
 

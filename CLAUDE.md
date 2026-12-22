@@ -23,6 +23,7 @@
   - 実例: 全画面表示のぼかし背景は写真切替でカクついたので削除した。
 - 一覧のサムネイルは IntersectionObserver で遅延読み込みし、画面から遠いものは objectURL を解放する。
 - 一覧は年 → 月の 2 段で折り畳める（`render()` / `foldOpen`）。初めは先頭の年とその先頭の月だけ開き、並び順・タグの絞り込みを変えたら `resetFold()` で初めの状態に戻す。折り畳んだ月のセルは作らず、作ってあったものは `removeCell` で片付ける（大量の写真でも DOM とメモリを増やさない）。全画面から閉じたら `reveal()` で見ていた写真の月を開く。
+- 絞り込みは `cond`（`tags`・`any`・`untagged`・`memo`）と `newOnly` を重ねた条件（`matches()`）。タグは複数選べて「すべて含む / どれか含む」を切り替える。「タグ無し」を選ぶとタグの選択は外す。「すべて」で解除（`clearCond`）
 - 全画面表示で保持する元画像は前後3枚分だけ。不要な objectURL は必ず `URL.revokeObjectURL` する。
 - 写真の取り込みは1枚ずつ順番に処理する（大きな画像を同時にデコードしない）。
 - 動きは操作に応じたものだけにする。`prefers-reduced-motion` を尊重する。
@@ -42,7 +43,7 @@
 | IndexedDB `gallery`（version 1） `meta` | `{ id, sig, added, date, tags, memo }` 一覧表示用。`memo` は写真ごとのメモ（無ければ空扱い）。`date` は撮影日時（Exif → ファイル日付 → 取り込み日時） |
 | IndexedDB `thumbs` | `{ id, blob }` サムネイル（短辺 400px の JPEG） |
 | IndexedDB `photos` | `{ id, blob, name }` 元画像 |
-| localStorage | `order`（並び順）、`cellSize`（表示サイズ）、`tagList`（タグの一覧。初めて使うときは空）、`lang`（表示言語 `en` / `ja`）、`blobCheck`（壊れた写真の確認・修復が済んだら `1`）、`repairTry`（修復を試した回数）、`baseline`（バックアップの基準 `{ at, sigs, photos: { sig: [撮影日時, ファイル名, バックアップの id…] }, backups: [{ id, file, at, dev, n, kind }] }`。保存・読み込みしたバックアップに入っている写真と、バックアップの履歴（最大 200 件））、`lastBackup`（以前の版の `{ id, at }`。`baseline` が無いとき、id 以下の写真で基準を作るのにだけ使う） |
+| localStorage | `order`（並び順 `asc` / `desc` / `added`。`added` は取り込み順で、年・月も取り込んだ日でまとめる）、`cellSize`（表示サイズ）、`tagList`（タグの一覧。初めて使うときは空）、`lang`（表示言語 `en` / `ja`）、`blobCheck`（壊れた写真の確認・修復が済んだら `1`）、`repairTry`（修復を試した回数）、`baseline`（バックアップの基準 `{ at, sigs, photos: { sig: [撮影日時, ファイル名, バックアップの id…] }, backups: [{ id, file, at, dev, n, kind }] }`。保存・読み込みしたバックアップに入っている写真と、バックアップの履歴（最大 200 件））、`lastBackup`（以前の版の `{ id, at }`。`baseline` が無いとき、id 以下の写真で基準を作るのにだけ使う） |
 
 - **IndexedDB のバージョンやストア構成を変えない。** 利用者の端末にはすでに写真が保存されている。version を上げると、キャッシュに残った古い版のアプリがデータベースを開けなくなる。新しい項目は既存レコードへのフィールド追加か localStorage で対応する。
 - 既存データが無い・古い場合でも動くようにする（例: `date` が無い写真は起動時に補完、`tags` が無ければ空扱い）。

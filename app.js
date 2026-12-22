@@ -19,6 +19,13 @@
       filtered: (t, k, n) => `#${t} ${k} / ${n}枚`,
       monthCount: (n) => `${n}枚`,
       noMatch: (t) => `「${t}」のタグが付いた写真はありません`,
+      noMatchCond: '条件に合う写真はありません',
+      untagged: 'タグ無し',
+      hasMemo: 'メモあり',
+      matchAll: 'すべて含む',
+      matchAny: 'どれか含む',
+      condCount: (c, k, n) => `${c} ${k} / ${n}枚`,
+      orderAdded: '取り込み順',
       all: 'すべて',
       newTagPrompt: '新しいタグの名前を入力してください（20文字まで）',
       delTagConfirm: (t, n) => `タグ「#${t}」を削除しますか？` + (n ? `\n${n}枚の写真からも外れます。` : ''),
@@ -138,6 +145,13 @@
       filtered: (t, k, n) => `#${t} ${k} / ${n}`,
       monthCount: (n) => `${n}`,
       noMatch: (t) => `No photos tagged #${t}`,
+      noMatchCond: 'No photos match',
+      untagged: 'No tags',
+      hasMemo: 'With notes',
+      matchAll: 'Match all',
+      matchAny: 'Match any',
+      condCount: (c, k, n) => `${c} ${k} / ${n}`,
+      orderAdded: 'Added',
       all: 'All',
       newTagPrompt: 'Name the new tag (up to 20 characters)',
       delTagConfirm: (t, n) => `Delete the tag #${t}?` + (n ? `\nIt will be removed from ${n} ${n === 1 ? 'photo' : 'photos'}.` : ''),
@@ -450,7 +464,8 @@
   const selected = new Set();
 
   // 並び順: 'asc' = 古い順 / 'desc' = 新しい順（端末に記憶）
-  let order = localStorage.getItem('order') === 'desc' ? 'desc' : 'asc';
+  // 'added' = 取り込み順（新しく取り込んだ写真から。年・月も取り込んだ日でまとめる）
+  let order = ['desc', 'added'].includes(localStorage.getItem('order')) ? localStorage.getItem('order') : 'asc';
   // タグ
   // タグの一覧は端末(localStorage)に保存。写真ごとのタグは IndexedDB の meta.tags
   // 初めて使うときはタグなし（自分で作る）
@@ -462,7 +477,9 @@
     return [];
   })();
   const saveTags = () => localStorage.setItem('tagList', JSON.stringify(TAGS));
-  let activeTag = null;       // 絞り込み中のタグ（null = すべて）
+  // 絞り込みの条件。tags: 選んだタグ（any = どれか含む / false = すべて含む）、untagged: タグ無し、memo: メモあり。
+  // 基準に無い写真（newOnly）も重ねられる。何も選ばなければすべて
+  const cond = { tags: [], any: false, untagged: false, memo: false };
   const tagsOf = (id) => (metaById.get(id) && metaById.get(id).tags) || [];
 
   // バックアップの基準: 保存・読み込みしたバックアップに入っている写真と、そのバックアップの履歴。
@@ -520,11 +537,31 @@
     : /Macintosh/.test(navigator.userAgent) ? 'Mac' : /Android/.test(navigator.userAgent) ? 'Android' : 'PC';
   const isNew = (id) => { const m = metaById.get(id); return !!m && !(ledger && ledger.sigs.has(m.sig)); };
   let newOnly = false;        // 基準に無い写真だけを表示中
+  const condOn = () => !!(cond.tags.length || cond.untagged || cond.memo || newOnly);
+  const clearCond = () => { cond.tags = []; cond.untagged = false; cond.memo = false; newOnly = false; };
+  const matches = (id) => {
+    const tg = tagsOf(id);
+    if (cond.tags.length && !(cond.any ? cond.tags.some((t) => tg.includes(t)) : cond.tags.every((t) => tg.includes(t)))) return false;
+    if (cond.untagged && tg.length) return false;
+    if (cond.memo && !((metaById.get(id) || {}).memo)) return false;
+    if (newOnly && !isNew(id)) return false;
+    return true;
+  };
+  // 条件の短い名前（件数の表示用）
+  const condLabel = () => [
+    cond.tags.length ? cond.tags.map((t) => `#${t}`).join(cond.any ? ' / ' : ' + ') : '',
+    cond.untagged ? T('untagged') : '', cond.memo ? T('hasMemo') : '', newOnly ? T('newOnly') : '',
+  ].filter(Boolean).join(' · ');
+  // 一覧のまとめ方に使う日時: 取り込み順なら取り込んだ日時、ほかは撮影日時
+  const groupTime = (it) => (order === 'added' ? ((metaById.get(it.id) || {}).added || it.date) : it.date);
 
   const sortItems = () => {
-    const dir = order === 'asc' ? 1 : -1;
-    all.sort((a, b) => dir * (a.date - b.date || a.id - b.id));
-    items = (activeTag || newOnly) ? all.filter((x) => (!activeTag || tagsOf(x.id).includes(activeTag)) && (!newOnly || isNew(x.id))) : all.slice();
+    if (order === 'added') all.sort((a, b) => groupTime(b) - groupTime(a) || b.id - a.id); // 新しく取り込んだ順
+    else {
+      const dir = order === 'asc' ? 1 : -1;
+      all.sort((a, b) => dir * (a.date - b.date || a.id - b.id));
+    }
+    items = condOn() ? all.filter((x) => matches(x.id)) : all.slice();
     ids = items.map((x) => x.id);
   };
 
@@ -606,11 +643,11 @@
     // 年 → 月にまとめる（items は並び順どおり）
     const years = [];
     for (const it of items) {
-      const d = new Date(it.date), y = d.getFullYear(), m = monthKey(it.date);
+      const gt = groupTime(it), d = new Date(gt), y = d.getFullYear(), m = monthKey(gt);
       let Y = years[years.length - 1];
       if (!Y || Y.y !== y) years.push((Y = { y, months: [], n: 0 }));
       let M = Y.months[Y.months.length - 1];
-      if (!M || M.k !== m) Y.months.push((M = { k: m, date: it.date, list: [] }));
+      if (!M || M.k !== m) Y.months.push((M = { k: m, date: gt, list: [] }));
       M.list.push(it.id); Y.n++;
     }
     const shown = new Set();
@@ -637,10 +674,10 @@
       frag.appendChild(ysec);
     });
     for (const id of [...cells.keys()]) if (!shown.has(id)) removeCell(id);
-    if ((activeTag || newOnly) && !items.length && all.length) {
+    if (condOn() && !items.length && all.length) {
       const p = document.createElement('p');
       p.className = 'nomatch';
-      p.textContent = activeTag ? T('noMatch', activeTag) : T('noNew');
+      p.textContent = (cond.tags.length === 1 && !cond.untagged && !cond.memo && !newOnly) ? T('noMatch', cond.tags[0]) : (newOnly && !cond.tags.length && !cond.untagged && !cond.memo) ? T('noNew') : T('noMatchCond');
       frag.appendChild(p);
     }
     grid.replaceChildren(frag);
@@ -651,8 +688,8 @@
   function reveal(id) {
     const it = items.find((x) => x.id === id);
     if (!it || cells.has(id)) return false;
-    foldOpen.set('y' + new Date(it.date).getFullYear(), true);
-    foldOpen.set('m' + monthKey(it.date), true);
+    foldOpen.set('y' + new Date(groupTime(it)).getFullYear(), true);
+    foldOpen.set('m' + monthKey(groupTime(it)), true);
     render();
     return true;
   }
@@ -675,35 +712,34 @@
     const c = tagCounts();
     const max = Math.max(1, ...Object.values(c));
     tagCloud.replaceChildren();
-    const mk = (tag, label, n, size) => {
+    const mk = (tag, label, n, size, on = false, act = null) => {
       const b = document.createElement('button');
-      b.className = 'tag' + ((activeTag === tag && !newOnly && !cloudEdit) ? ' on' : '');
+      b.className = 'tag' + (act ? ' tagspec' : '') + (on && !cloudEdit ? ' on' : '');
       if (tag) b.dataset.tag = tag;
+      if (act) b.dataset.act = act;
       b.style.fontSize = `${size}px`;
-      b.innerHTML = '<span></span><small></small>' + (cloudEdit ? '<b class="del"></b>' : '');
+      b.setAttribute('aria-pressed', on && !cloudEdit ? 'true' : 'false');
+      b.innerHTML = '<span></span><small></small>' + (cloudEdit && tag ? '<b class="del"></b>' : '');
       b.firstChild.textContent = label;
       b.children[1].textContent = n;
-      if (cloudEdit) b.lastChild.textContent = T('del');
+      if (cloudEdit && tag) b.lastChild.textContent = T('del');
       tagCloud.appendChild(b);
     };
-    if (newOnly && !cloudEdit) {
-      // 基準に無い写真を表示中。押すと解除
-      const b = document.createElement('button');
-      b.className = 'tag on';
-      b.dataset.act = 'clearNew';
-      b.style.fontSize = '14px';
-      b.innerHTML = '<span></span><small></small>';
-      b.firstChild.textContent = T('newOnly');
-      b.lastChild.textContent = all.filter((x) => isNew(x.id)).length;
-      tagCloud.appendChild(b);
+    if (!cloudEdit) {
+      // すべて・タグ無し・メモあり・基準に無い写真（条件として重ねられる）
+      mk(null, T('all'), all.length, 14, !condOn(), 'all');
+      if (TAGS.length) mk(null, T('untagged'), all.filter((x) => !tagsOf(x.id).length).length, 13, cond.untagged, 'untagged');
+      const nMemo = all.filter((x) => (metaById.get(x.id) || {}).memo).length;
+      if (nMemo || cond.memo) mk(null, T('hasMemo'), nMemo, 13, cond.memo, 'memo');
+      const nNew = (ledger && ledger.sigs.size) ? all.filter((x) => isNew(x.id)).length : 0;
+      if (nNew || newOnly) mk(null, T('newOnly'), nNew, 13, newOnly, 'newOnly');
     }
-    if (TAGS.length && !cloudEdit) mk(null, T('all'), all.length, 14);
     // 枚数が多いタグほど大きく表示
     // タグが多いときは最初の 10 個だけ（絞り込み中のタグは必ず出す）。編集中は全部
     const fold = !cloudEdit && !cloudOpen && TAGS.length > CLOUD_MAX;
     let shown = fold ? TAGS.slice(0, CLOUD_MAX) : TAGS;
-    if (fold && activeTag && !shown.includes(activeTag)) shown = [...shown, activeTag];
-    for (const t of shown) mk(t, `#${t}`, c[t], Math.round(13 + 9 * (c[t] / max)));
+    if (fold) shown = [...shown, ...cond.tags.filter((t) => !shown.includes(t))];
+    for (const t of shown) mk(t, `#${t}`, c[t], Math.round(13 + 9 * (c[t] / max)), cond.tags.includes(t));
     const act = (name, label, icon) => {
       const b = document.createElement('button');
       b.className = 'tag tagact2';
@@ -712,6 +748,7 @@
       b.lastChild.textContent = label;
       tagCloud.appendChild(b);
     };
+    if (!cloudEdit && cond.tags.length > 1) act('anyAll', T(cond.any ? 'matchAny' : 'matchAll'));
     if (!cloudEdit && TAGS.length > CLOUD_MAX) {
       if (fold) act('more', T('moreTags', TAGS.length - shown.length));
       else act('less', T('lessTags'));
@@ -748,13 +785,13 @@
       renderTagCloud();
       return;
     }
-    if (a === 'clearNew') {
-      newOnly = false;
-      sortItems(); resetFold(); render();
-      return;
-    }
-    activeTag = (t && (activeTag !== t || newOnly)) ? t : null;
-    newOnly = false;
+    if (a === 'all') clearCond();
+    else if (a === 'untagged') { cond.untagged = !cond.untagged; if (cond.untagged) cond.tags = []; }
+    else if (a === 'memo') cond.memo = !cond.memo;
+    else if (a === 'newOnly') newOnly = !newOnly;
+    else if (a === 'anyAll') cond.any = !cond.any;
+    else if (t) { cond.tags = cond.tags.includes(t) ? cond.tags.filter((x) => x !== t) : [...cond.tags, t]; cond.untagged = false; }
+    else return;
     sortItems();
     resetFold();
     render();
@@ -799,7 +836,7 @@
       m.tags = TAGS.filter((x) => tags.has(x));
       await putMeta(m).catch(() => {});
     }
-    if (activeTag === t) activeTag = name;
+    cond.tags = [...new Set(cond.tags.map((x) => (x === t ? name : x)))];
     sortItems();
     render();
     if (!viewer.hidden) renderViewerTags();
@@ -815,7 +852,7 @@
     await setTag(using, t, false);
     TAGS = TAGS.filter((x) => x !== t);
     saveTags();
-    if (activeTag === t) activeTag = null;
+    cond.tags = cond.tags.filter((x) => x !== t);
     sortItems();
     render();
     if (!viewer.hidden) renderViewerTags();
@@ -918,7 +955,7 @@
 
   function updateUI() {
     const n = all.length;
-    countEl.textContent = !n ? T('stored') : activeTag ? T('filtered', activeTag, ids.length, n) : newOnly ? T('filteredNew', ids.length, n) : T('photos', n);
+    countEl.textContent = !n ? T('stored') : condOn() ? T('condCount', condLabel(), ids.length, n) : T('photos', n);
     empty.hidden = n > 0;
     selectBtn.hidden = n === 0;
     sizeBtn.hidden = n === 0 || selecting;
@@ -967,12 +1004,12 @@
 
   // 並び順切替
   const applyOrderLabel = () => {
-    sortBtn.lastChild.textContent = T(order);
-    sortBtn.classList.toggle('desc', order === 'desc');
+    sortBtn.lastChild.textContent = T(order === 'added' ? 'orderAdded' : order);
+    sortBtn.classList.toggle('desc', order !== 'asc');
   };
   applyOrderLabel();
   sortBtn.addEventListener('click', () => {
-    order = order === 'asc' ? 'desc' : 'asc';
+    order = order === 'asc' ? 'desc' : order === 'desc' ? 'added' : 'asc';
     localStorage.setItem('order', order);
     applyOrderLabel();
     sortItems();
@@ -1041,7 +1078,7 @@
     const allHave = sel.every((id) => tagsOf(id).includes(t));
     const on = forceOn ?? !allHave; // 全部に付いていれば外す、そうでなければ付ける
     await setTag(sel, t, on);
-    if (activeTag) { sortItems(); render(); } else renderTagCloud();
+    if (condOn()) { sortItems(); render(); } else renderTagCloud();
     showToast(STR[lang].tagged(sel.length, t, on));
     hideToast(1600);
   }, renderTagMenu));
@@ -1474,7 +1511,7 @@
     flushMemo();
     viewer.hidden = true;
     // 絞り込み中にタグを変えた場合は、閉じたときに一覧へ反映
-    if (tagsChanged && activeTag) { sortItems(); render(); }
+    if (tagsChanged && condOn()) { sortItems(); render(); }
     tagsChanged = false;
     document.body.classList.remove('noscroll');
     resetZoom();
@@ -2422,8 +2459,8 @@
   $('#ledgerShow').addEventListener('click', () => {
     setLedger(false);
     if (selecting) return;
+    clearCond();
     newOnly = true;
-    activeTag = null;
     sortItems(); resetFold(); render();
     document.body.scrollTo({ top: 0 });
   });

@@ -377,13 +377,13 @@ def ledger_devices(p, files):
     if ph.evaluate("document.documentElement.scrollWidth > innerWidth"): problems.append('iPhone: panel overflows')
     ph.click('#ledgerShow'); ph.wait_for_timeout(500)
     if ph.locator('.cell').count() != 2: problems.append(f"Show: grid has {ph.locator('.cell').count()} photos (expected 2)")
-    if not ph.locator('#tagcloud .tag[data-act="clearNew"]').count(): problems.append('Show: no chip to clear the filter')
+    if not ph.locator('#tagcloud .tag.on[data-act="newOnly"]').count(): problems.append('Show: no chip to clear the filter')
     ph.screenshot(path=f'{OUT}/ledger-1-iphone-filtered.png')
     new = os.path.join(OUT, 'ledger-iphone-new.gallerybackup')
     export(ph, '#exportNewBtn', new)
     ph.wait_for_timeout(500)
     if ph.locator('.cell').count() != 0: problems.append('after saving, the "not in baseline" view should be empty')
-    ph.click('#tagcloud .tag[data-act="clearNew"]'); ph.wait_for_timeout(500)
+    ph.click('#tagcloud .tag[data-act="newOnly"]'); ph.wait_for_timeout(500)
     if ph.locator('.cell').count() < 3: problems.append('clearing the filter did not bring the photos back')
     with zipfile.ZipFile(new) as z:
         man = json.loads(z.read('manifest.json'))
@@ -438,6 +438,61 @@ def ledger_devices(p, files):
     page.reload(); page.wait_for_load_state('networkidle'); page.wait_for_timeout(1000)
     on, label = new_label(page)
     if not on or '(1)' not in label: problems.append(f'migration from lastBackup: {label!r}')
+    ctx.close()
+    problems += [f'Console errors: {e}' for e in errors]
+    return problems
+
+
+def list_filters(p, files):
+    """Filter conditions: tags combine (match all / match any), "No tags" and "With notes" chips, "All" clears;
+    sort cycles Oldest -> Newest -> Added (newest imported first)"""
+    problems = []
+    ctx, page = new_ctx(p, 'iPhone 16 Pro')
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(URL); page.wait_for_load_state('networkidle')
+    page.set_input_files('#fileInput', files[:4])
+    page.wait_for_function("document.querySelectorAll('.cell').length >= 4", timeout=30000)
+    page.wait_for_timeout(800)
+    # tags: photo 1 = 花, 2 = 花 + 鳥, 3 = 鳥, 4 = none with a note
+    page.evaluate("""async () => {
+      const d = await new Promise(r => { const q = indexedDB.open('gallery'); q.onsuccess = () => r(q.result); });
+      const all = await new Promise(r => { const q = d.transaction('meta').objectStore('meta').getAll(); q.onsuccess = () => r(q.result); });
+      all.sort((a, b) => a.id - b.id);
+      const set = [['花'], ['花', '鳥'], ['鳥'], []];
+      const t = d.transaction('meta', 'readwrite');
+      all.forEach((m, i) => { m.tags = set[i]; if (i === 3) m.memo = 'note'; t.objectStore('meta').put(m); });
+      await new Promise(r => { t.oncomplete = r; });
+      localStorage.setItem('tagList', JSON.stringify(['花', '鳥']));
+    }""")
+    page.reload(); page.wait_for_load_state('networkidle'); page.wait_for_timeout(1200)
+    n = lambda: page.locator('#grid .cell').count()
+    page.click('#tagcloud .tag[data-tag="花"]'); page.wait_for_timeout(300)
+    if n() != 2: problems.append(f'#花: {n()} (expected 2)')
+    page.click('#tagcloud .tag[data-tag="鳥"]'); page.wait_for_timeout(300)
+    if n() != 1: problems.append(f'#花 + #鳥 (all): {n()} (expected 1)')
+    page.click('#tagcloud [data-act="anyAll"]'); page.wait_for_timeout(300)
+    if n() != 3: problems.append(f'#花 / #鳥 (any): {n()} (expected 3)')
+    page.screenshot(path=f'{OUT}/filter-0-any.png')
+    page.click('#tagcloud [data-act="untagged"]'); page.wait_for_timeout(300)
+    if n() != 1 or page.locator('#tagcloud .tag.on[data-tag]').count(): problems.append(f'No tags: {n()} (expected 1, tags cleared)')
+    page.click('#tagcloud [data-act="memo"]'); page.wait_for_timeout(300)
+    if n() != 1: problems.append(f'No tags + With notes: {n()} (expected 1)')
+    page.click('#tagcloud [data-act="untagged"]'); page.click('#tagcloud .tag[data-tag="花"]'); page.wait_for_timeout(300)
+    if n() != 0 or not page.locator('#grid .nomatch').count(): problems.append(f'#花 + With notes: {n()} (expected 0 and a message)')
+    page.click('#tagcloud [data-act="all"]'); page.wait_for_timeout(300)
+    if n() != 4 or page.locator('#tagcloud .tag.on').count() != 1: problems.append('All does not clear the conditions')
+    if page.evaluate("document.documentElement.scrollWidth > innerWidth"): problems.append('tag cloud overflows')
+    # sort: Oldest -> Newest -> Added
+    seen = []
+    for _ in range(3):
+        page.click('#sortBtn'); page.wait_for_timeout(300)
+        seen.append(page.evaluate("localStorage.getItem('order')"))
+    if sorted(seen) != ['added', 'asc', 'desc']: problems.append(f'sort cycle: {seen}')
+    while page.evaluate("localStorage.getItem('order')") != 'added':
+        page.click('#sortBtn'); page.wait_for_timeout(300)
+    if (page.text_content('#sortBtn') or '').strip() != 'Added': problems.append(f"sort label: {page.text_content('#sortBtn')!r}")
+    page.screenshot(path=f'{OUT}/filter-1-added.png')
     ctx.close()
     problems += [f'Console errors: {e}' for e in errors]
     return problems
@@ -656,7 +711,7 @@ def check(p, name, files):
     if page.evaluate('document.documentElement.lang') != 'en': problems.append('再読み込みで言語設定が戻った')
     overflow('英語で再読み込み')
     switch_lang(page); page.wait_for_timeout(300)
-    if page.text_content('#sortBtn').strip() not in ('古い順', '新しい順'): problems.append('日本語に戻らない')
+    if page.text_content('#sortBtn').strip() not in ('古い順', '新しい順', '取り込み順'): problems.append('日本語に戻らない')
 
     problems += [f'コンソールエラー: {e}' for e in errors]
     ctx.close()
@@ -689,7 +744,8 @@ def year_month_fold(p):
     page.click('[data-fold="y2025"]'); page.click('[data-fold="m202511"]'); page.wait_for_timeout(200)
     if 'm202511+' not in page.evaluate(st) or 'cells=3' not in page.evaluate(st): problems.append(f'Opening a year and month: {page.evaluate(st)}')
     page.screenshot(path=f'{OUT}/fold-1-open.png')
-    page.click('#sortBtn'); page.wait_for_timeout(300)
+    while page.evaluate("localStorage.getItem('order')") != 'asc':
+        page.click('#sortBtn'); page.wait_for_timeout(300)
     want = 'y2024+ m202406+ y2025- y2026- cells=2'
     if page.evaluate(st) != want: problems.append(f'Oldest first: {page.evaluate(st)} (expected {want})')
     page.locator('#grid .cell').first.click(); page.wait_for_timeout(500)
@@ -749,6 +805,10 @@ def main():
         failed |= bool(probs)
         probs = ledger_devices(p, files)
         print(('NG ' if probs else 'OK ') + 'バックアップの基準（2台）')
+        for x in probs: print('   - ' + x)
+        failed |= bool(probs)
+        probs = list_filters(p, files)
+        print(('NG ' if probs else 'OK ') + '絞り込みの条件と並び順')
         for x in probs: print('   - ' + x)
         failed |= bool(probs)
         probs = rotation(p, files)
